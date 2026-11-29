@@ -73,6 +73,12 @@ A processing run that starts after the window still does the rest of its work: `
 records an alert saying no chains were captured, and dbt builds the marts without them
 ([incident 39](development-history.md#incident-log-root-causes-worth-remembering)).
 
+The night after a NYSE holiday the 02:00 run still runs for the markets that traded, and there is
+no session to capture. `option_chains` then finishes without an alert, noting the day was not a
+NYSE session, provided the session before it was captured in full. If that snapshot is missing or
+thin, the alert stands, since that evening is the hole. Until 2026-11-29 the holiday itself raised
+the alert, first on Thanksgiving (Friday 2026-11-27 02:00 SAST).
+
 ### When US daylight saving changes
 
 The New York-timed jobs move an hour later in SAST from the first Sunday of November, when US
