@@ -259,7 +259,9 @@ buy/sell/allocation advice; keep the "not investment advice" framing intact.
   the callers: a rule each scheduling path must remember is one a new path won't. The
   `option_chains` asset catches the refusal, records an alert and finishes, because dbt depends on
   it and a late run would otherwise skip the marts
-  ([incident 39](docs/development-history.md#incident-log-root-causes-worth-remembering)).
+  ([incident 39](docs/development-history.md#incident-log-root-causes-worth-remembering)). On a day
+  NYSE does not trade it skips the alert, but only while the session before is fully captured, so
+  the night after a US holiday is quiet and a real hole still alerts.
 - An outage longer than the scoring floor widens the window back to the last scored date
   (`scoring_window_start`), so a trip doesn't leave permanent holes. Safe only because
   `fct_portfolio_daily` marks a day scored by a champion promoted **after** it as

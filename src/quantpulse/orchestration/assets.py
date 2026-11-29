@@ -475,15 +475,20 @@ def option_chains(context: dg.AssetExecutionContext) -> dg.MaterializeResult:
     would have and finishes. dbt depends on this asset, so failing would also skip the marts,
     for a snapshot no retry can take (incident 39). Anything else the capture raises still
     fails the run.
+
+    On a day NYSE does not trade there is nothing to capture, so the refusal is not a miss as
+    long as the last session's snapshot is complete: it finishes without the alert. A missing or
+    thin snapshot for that session still alerts, since that is a hole.
     """
     from sqlalchemy import func, select
 
-    from quantpulse.data.calendar import market_today
+    from quantpulse.data.calendar import is_trading_day, last_closed_session, market_today
     from quantpulse.data.universe import options_tickers
     from quantpulse.db import HeldOptionQuote
     from quantpulse.monitoring.alerts import record_failure
     from quantpulse.options.book import held_contracts
     from quantpulse.options.ingest import OffHoursSnapshotError, snapshot_option_chains
+    from quantpulse.orchestration.catchup import option_snapshot_incomplete
 
     with get_session() as session:
         tickers = options_tickers(session)
@@ -494,6 +499,17 @@ def option_chains(context: dg.AssetExecutionContext) -> dg.MaterializeResult:
     try:
         rows = snapshot_option_chains(get_session, tickers, held=held)  # commits per ticker
     except OffHoursSnapshotError as exc:
+        # The processing run still runs the night after a NYSE holiday, for the markets that
+        # traded, and lands on a day the gate refuses from start to finish. On Thanksgiving
+        # (2026-11-27 02:00 SAST) that raised the same alert as a capture lost to an outage, and
+        # every US holiday would repeat it. Checked on the gate's own (default, XNYS) clock.
+        today = market_today()
+        if not is_trading_day(today):
+            last = last_closed_session()
+            if option_snapshot_incomplete(last) is None:
+                note = f"{today} is not a NYSE session; {last}'s snapshot is complete"
+                context.log.info("No chains to capture: %s", note)
+                return dg.MaterializeResult(metadata={"quotes": 0, "skipped": note})
         record_failure("option_chains", context.run.run_id, f"No chains captured: {exc}")
         context.log.warning("No chains captured: %s", exc)
         return dg.MaterializeResult(metadata={"quotes": 0, "skipped": str(exc)})
