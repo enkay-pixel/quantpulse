@@ -97,7 +97,7 @@ def raw_prices(context: dg.AssetExecutionContext) -> dg.MaterializeResult:
             )
     else:
         with get_session() as session:
-            tickers = active_tickers(session, exchange)
+            tickers = active_tickers(session, exchange, on=day)
     if not tickers:
         # Another market being configured is not an error for this one.
         return dg.MaterializeResult(
@@ -140,11 +140,13 @@ def recent_prices_quality() -> dg.AssetCheckResult:
     metadata: dict[str, dg.MetadataValue] = {}
     any_failed = False
     for exchange in sorted(EXCHANGES):
+        end = last_trading_day(exchange=exchange)
         with get_session() as session:
-            tickers = active_tickers(session, exchange)
+            # Listed on the window's last day: a delisted ticker's bars stop, which completeness
+            # would otherwise report on every run until they leave the window.
+            tickers = active_tickers(session, exchange, on=end)
         if not tickers:
             continue  # market not configured yet; nothing to judge
-        end = last_trading_day(exchange=exchange)
         days = trading_days(end - dt.timedelta(days=45), end, exchange)[-30:]
         bars = pd.read_sql(
             "SELECT p.ticker, p.date, p.open, p.high, p.low, p.close, p.volume FROM prices p "

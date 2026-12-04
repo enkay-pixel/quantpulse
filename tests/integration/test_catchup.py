@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from quantpulse.data.ingest import BAR_COLUMNS, upsert_prices
 from quantpulse.data.universe import UniverseEntry, sync_universe
 from quantpulse.db import ModelRun, OptionQuote, PortfolioSnapshot, Prediction, Price
+from quantpulse.features.store import load_price_bars
 from quantpulse.orchestration import catchup
 
 pytestmark = pytest.mark.integration
@@ -205,6 +206,78 @@ def test_a_new_listing_is_not_a_gap(db_engine: Engine, monkeypatch) -> None:  # 
         upsert_prices(session, _bar("T9", DAYS[2]))  # ... until it lists on the last day
         session.commit()
     assert catchup.ticker_gap_days(DAYS) == []
+
+
+def _universe_delisting(session: Session, last: dt.date, *delisted: str) -> None:
+    sync_universe(
+        session,
+        [UniverseEntry(t, "stock", last_session=last if t in delisted else None) for t in TICKERS]
+        + [UniverseEntry(BENCHMARK, "etf")],
+    )
+
+
+def test_a_delisted_ticker_is_not_a_gap_after_its_last_session(
+    db_engine: Engine, monkeypatch
+) -> None:  # type: ignore[no-untyped-def]
+    """OCI.AS left Amsterdam after 2026-11-26, and catch-up asked for it three times a day for a
+    bar that would never exist. Once its last session is recorded, nothing after it is a gap."""
+    monkeypatch.setattr(catchup, "get_engine", lambda: db_engine)
+    with Session(db_engine) as session:
+        _universe_delisting(session, DAYS[0], "T9")
+        for day in DAYS:
+            upsert_prices(session, _bars(day, 9))  # T0..T8 every day
+            upsert_prices(session, _bar(BENCHMARK, day))
+        upsert_prices(session, _bar("T9", DAYS[0]))  # T9 trades its last session, then stops
+        session.commit()
+    assert catchup.missing_tickers(DAYS[1]) == []
+    assert catchup.missing_tickers(DAYS[2]) == []
+    assert catchup.ticker_gap_days(DAYS) == []
+
+
+def test_a_delisted_ticker_missing_its_last_session_is_still_a_gap(
+    db_engine: Engine, monkeypatch
+) -> None:  # type: ignore[no-untyped-def]
+    """It traded that day, so the vendor can still have the bar."""
+    monkeypatch.setattr(catchup, "get_engine", lambda: db_engine)
+    with Session(db_engine) as session:
+        _universe_delisting(session, DAYS[1], "T9")
+        for day in DAYS:
+            upsert_prices(session, _bars(day, 9))
+            upsert_prices(session, _bar(BENCHMARK, day))
+        upsert_prices(session, _bar("T9", DAYS[0]))
+        session.commit()
+    assert catchup.missing_tickers(DAYS[1]) == ["T9"]
+    assert catchup.missing_tickers(DAYS[2]) == []
+    assert catchup.ticker_gap_days(DAYS) == [DAYS[1]]
+
+
+def test_delisted_tickers_stop_counting_towards_a_sessions_coverage(
+    db_engine: Engine, monkeypatch
+) -> None:  # type: ignore[no-untyped-def]
+    """Coverage is a share of the tickers that could have traded that day. Counted against the
+    whole universe, a market that lost half its names would read as an outage every session."""
+    monkeypatch.setattr(catchup, "get_engine", lambda: db_engine)
+    gone = [f"T{i}" for i in range(5, 10)]
+    with Session(db_engine) as session:
+        _universe_delisting(session, DAYS[0], *gone)
+        upsert_prices(session, _bars(DAYS[0], 10))
+        upsert_prices(session, _bar(BENCHMARK, DAYS[0]))
+        upsert_prices(session, _bars(DAYS[1], 5))  # every name still listed
+        upsert_prices(session, _bar(BENCHMARK, DAYS[1]))
+        upsert_prices(session, _bars(DAYS[2], 2))  # a genuinely thin day
+        session.commit()
+    assert catchup.missing_trading_days(DAYS) == [DAYS[2]]
+
+
+def test_a_delisted_ticker_keeps_its_history_for_training(db_engine: Engine) -> None:
+    """The reason it stays in the universe: deactivating it would drop these bars from every
+    model its market trains, which is survivorship bias."""
+    with Session(db_engine) as session:
+        _universe_delisting(session, DAYS[0], "T9")
+        upsert_prices(session, _bar("T9", DAYS[0]))
+        session.commit()
+    bars = load_price_bars(db_engine, exchange="XNYS")
+    assert list(bars.loc[bars.ticker == "T9", "date"]) == [DAYS[0]]
 
 
 def test_a_session_a_retrain_has_used_is_not_requested(seeded_with_benchmark: Engine) -> None:

@@ -222,6 +222,10 @@ result you should not quote.
   treat replay returns as an **upper bound**, not an estimate. It biases in the same
   direction as every other soft assumption here, which is exactly why it is written down.
   London's forty are stronger still: they were chosen as the largest FTSE 100 companies *today*.
+  Since 2026-12-04 a name that delists keeps its history (`delisted:` in the universe file,
+  [runbook](runbook.md#failure-alerts--missed-day-catch-up)) instead of leaving the universe, so
+  the bias stops growing from here; it does not undo the original choice of survivors. OCI.AS,
+  whose last Amsterdam session was 2026-11-26, is the first.
 - **In-sample scoring.** The replay equity curve scores each champion over its own training
   window. NYSE's holdout Sharpe is 0.21, JSE's ~1.5 — the replay curves sit far
   above both. Read the replay as a description of the fit, not as evidence of skill.

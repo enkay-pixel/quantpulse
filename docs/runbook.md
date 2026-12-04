@@ -211,6 +211,24 @@ add the date to that market's `closures` in `data/calendar.py` and redeploy `dag
 each attempt fails and raises an alert. Five JSE days are listed as of 2026-11-05
 ([incident 40](development-history.md#incident-log-root-causes-worth-remembering)).
 
+**A ticker that stopped trading.** The same shape for a single name: it is missing from every
+session after a date, catch-up retries it fill-only three times a day and finds nothing, and the
+market's other names arrive as usual. A vendor gap is a "not yet" until a later re-fetch, so
+confirm the delisting with the exchange or the company first. Then add the ticker under
+`delisted:` at the end of `configs/universe.yaml` with its last session, and sync from the main
+checkout:
+
+```bash
+.venv/bin/quantpulse sync-universe
+```
+
+Leave the ticker in its market's list. Taking it out marks it inactive, and the feature loader
+reads active tickers only, so its market's models would lose its whole history. Listed under
+`delisted:`, it keeps that history, and from the next sensor tick ingest, catch-up, coverage and
+the completeness check stop expecting a bar from it after its last session. OCI.AS was the first,
+after its last Amsterdam session on 2026-11-26 (see the
+[data dictionary](data-dictionary.md)).
+
 Note: yfinance returns a *partial* bar for the current session during market hours, so an
 intraday ingest stores a mid-session price. The scheduled post-close run upserts the true
 close over it — self-healing, no action needed.

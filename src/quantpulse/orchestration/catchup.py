@@ -117,11 +117,17 @@ def missing_trading_days(
     """
     if not expected:
         return []
+    from quantpulse.data.universe import listed_count
+
     with get_engine().connect() as conn:
-        universe_size: int = conn.execute(
-            text("SELECT count(*) FROM universe WHERE active AND exchange = :ex"),
-            {"ex": exchange},
-        ).scalar_one()
+        # Each member's last session rather than a count, so a delisted ticker stops counting
+        # towards the sessions after it.
+        last_sessions: list[dt.date | None] = list(
+            conn.execute(
+                text("SELECT last_session FROM universe WHERE active AND exchange = :ex"),
+                {"ex": exchange},
+            ).scalars()
+        )
         rows = conn.execute(
             text(
                 "SELECT p.date, count(*) AS n FROM prices p "
@@ -130,12 +136,15 @@ def missing_trading_days(
             ),
             {"start": min(expected), "end": max(expected), "ex": exchange},
         ).all()
-    if not universe_size:
+    if not last_sessions:
         return []
 
     counts = {row.date: row.n for row in rows}
-    threshold = universe_size * MIN_COVERAGE
-    missing = [day for day in sorted(expected) if counts.get(day, 0) < threshold]
+    missing = [
+        day
+        for day in sorted(expected)
+        if counts.get(day, 0) < listed_count(last_sessions, day) * MIN_COVERAGE
+    ]
     if missing:
         logger.info("Catch-up: %d session(s) below coverage: %s", len(missing), missing[:5])
     return missing
@@ -302,10 +311,13 @@ def rescore_attempt(unscored: int, runs: Iterable[tuple[str, str | None]]) -> in
 
 
 #: Active tickers absent on a session they were already trading before it. A ticker with no
-#: earlier bar is a new listing rather than a gap.
+#: earlier bar is a new listing rather than a gap, and one past its last session is delisted:
+#: retrying it asks the vendor for a bar that will never exist (OCI.AS, three runs a day from
+#: 2026-11-27 until its delisting was recorded).
 _MISSING_TICKERS = """
     SELECT u.ticker FROM universe u
     WHERE u.exchange = :ex AND u.active
+      AND (u.last_session IS NULL OR u.last_session >= :day)
       AND NOT EXISTS (SELECT 1 FROM prices p WHERE p.ticker = u.ticker AND p.date = :day)
       AND EXISTS (SELECT 1 FROM prices p WHERE p.ticker = u.ticker AND p.date < :day)
     ORDER BY u.ticker
@@ -392,8 +404,11 @@ def option_snapshot_incomplete(today: dt.date, exchange: str = DEFAULT_EXCHANGE)
     """
     with get_engine().connect() as conn:
         universe_size: int = conn.execute(
-            text("SELECT count(*) FROM universe WHERE active AND exchange = :ex"),
-            {"ex": exchange},
+            text(
+                "SELECT count(*) FROM universe WHERE active AND exchange = :ex "
+                "AND (last_session IS NULL OR last_session >= :day)"
+            ),
+            {"ex": exchange, "day": today},
         ).scalar_one()
         covered: int = conn.execute(
             text(

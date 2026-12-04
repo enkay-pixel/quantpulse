@@ -63,6 +63,7 @@ def expected_session(exchange: str) -> dt.date:
 
 
 def market_status(engine: Engine, exchange: str) -> MarketStatus:
+    from quantpulse.data.universe import listed_count
     from quantpulse.ml.shadow_forward import SCHEDULE_ZONE, due, saturdays
     from quantpulse.orchestration.catchup import (
         latest_training_day,
@@ -93,9 +94,11 @@ def market_status(engine: Engine, exchange: str) -> MarketStatus:
             ),
             params,
         ).first()
-        universe: int = conn.execute(
-            text("SELECT count(*) FROM universe WHERE active AND exchange = :ex"), params
-        ).scalar_one()
+        last_sessions: list[dt.date | None] = list(
+            conn.execute(
+                text("SELECT last_session FROM universe WHERE active AND exchange = :ex"), params
+            ).scalars()
+        )
         recent_rows = conn.execute(
             text(
                 "SELECT p.date, count(*) FROM prices p JOIN universe u USING (ticker) "
@@ -138,8 +141,9 @@ def market_status(engine: Engine, exchange: str) -> MarketStatus:
     for row in sorted(recent_rows, key=lambda r: r[0]):
         day: dt.date = row[0]
         covered = int(row[1])
-        gaps = tuple(missing_tickers(day, exchange)) if covered < universe else ()
-        recent.append(Session(day, covered, int(universe), gaps))
+        listed = listed_count(last_sessions, day)
+        gaps = tuple(missing_tickers(day, exchange)) if covered < listed else ()
+        recent.append(Session(day, covered, listed, gaps))
 
     window = saturdays()
     shadow_due = due(window, dt.datetime.now(SCHEDULE_ZONE).date())
