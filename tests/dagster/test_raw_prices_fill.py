@@ -110,10 +110,20 @@ def test_an_untagged_run_is_the_scheduled_ingest_unchanged(
 ) -> None:
     from quantpulse.data import universe
 
-    monkeypatch.setattr(universe, "active_tickers", lambda session, exchange=None: ["A", "B", "C"])
+    asked: dict[str, Any] = {}
+
+    def listed(
+        session: object, exchange: str | None = None, on: dt.date | None = None
+    ) -> list[str]:
+        asked.update(exchange=exchange, on=on)
+        return ["A", "B", "C"]
+
+    monkeypatch.setattr(universe, "active_tickers", listed)
     assert _materialize().success
     assert calls["fetched"] == ["A", "B", "C"]
     assert calls["overwrite"] is True
+    # Listed on the session it fetches, so a delisted ticker is not asked for after its last one.
+    assert asked == {"exchange": "XJSE", "on": DAY}
 
 
 def test_a_day_the_market_was_closed_asks_the_vendor_nothing(

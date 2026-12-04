@@ -31,6 +31,10 @@ class UniverseMember(Base):
     # Source of truth for which market a ticker belongs to; see data.calendar.EXCHANGES.
     exchange: Mapped[str] = mapped_column(String(8), default="XNYS", index=True)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # The last session a delisted ticker traded; NULL while it is listed. A delisted ticker stays
+    # active so its history keeps training its market's models. Ingest, catch-up and coverage
+    # stop expecting a bar from it after this date. From `delisted:` in configs/universe.yaml.
+    last_session: Mapped[dt.date | None] = mapped_column(Date)
     added_at: Mapped[dt.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

@@ -41,6 +41,26 @@ def test_universe_sync_add_update_deactivate(db_engine: Engine) -> None:
         assert active_tickers(session) == ["AAPL", "SPY"]
 
 
+def test_a_delisting_syncs_and_stops_the_ticker_being_asked_for(db_engine: Engine) -> None:
+    last = dt.date(2026, 11, 26)
+    delisted = [ENTRIES[0], UniverseEntry("SPY", "etf", last_session=last)]
+    with Session(db_engine) as session:
+        sync_universe(session, ENTRIES)
+        counts = sync_universe(session, delisted)
+        session.commit()
+        assert counts == {"added": 0, "updated": 1, "deactivated": 0}
+        assert session.get(UniverseMember, "SPY").last_session == last  # type: ignore[union-attr]
+        # Still active, so its history trains; just not expected after its last session.
+        assert active_tickers(session) == ["AAPL", "SPY"]
+        assert active_tickers(session, on=last) == ["AAPL", "SPY"]
+        assert active_tickers(session, on=dt.date(2026, 11, 27)) == ["AAPL"]
+
+        assert sync_universe(session, delisted)["updated"] == 0  # unchanged: nothing to do
+        sync_universe(session, ENTRIES)  # a delisting recorded in error, then removed
+        session.commit()
+        assert active_tickers(session, on=dt.date(2026, 11, 27)) == ["AAPL", "SPY"]
+
+
 def test_upsert_prices_is_idempotent_and_updates(db_engine: Engine) -> None:
     with Session(db_engine) as session:
         sync_universe(session, ENTRIES)

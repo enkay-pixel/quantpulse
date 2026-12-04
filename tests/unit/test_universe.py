@@ -1,3 +1,4 @@
+import datetime as dt
 from pathlib import Path
 from typing import cast
 
@@ -6,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from quantpulse.data import universe as universe_mod
 from quantpulse.data.calendar import EXCHANGES
-from quantpulse.data.universe import load_universe, options_tickers
+from quantpulse.data.universe import is_listed, listed_count, load_universe, options_tickers
 
 
 def write_universe(tmp_path: Path, content: str) -> Path:
@@ -35,6 +36,48 @@ def test_load_universe_rejects_empty(tmp_path: Path) -> None:
     path = write_universe(tmp_path, "etfs: []\nstocks: []\n")
     with pytest.raises(ValueError, match="no tickers"):
         load_universe(path)
+
+
+NESTED = "exchanges:\n  XAMS:\n    stocks:\n      - ASML.AS\n      - OCI.AS\n"
+
+
+def test_a_delisted_ticker_stays_in_the_universe_with_its_last_session(tmp_path: Path) -> None:
+    """Kept, not dropped: removing it would take its history out of training."""
+    path = write_universe(tmp_path, NESTED + "delisted:\n  oci.as: 2026-11-26\n")
+    entries = {e.ticker: e for e in load_universe(path)}
+    assert set(entries) == {"ASML.AS", "OCI.AS"}
+    assert entries["OCI.AS"].last_session == dt.date(2026, 11, 26)
+    assert entries["OCI.AS"].exchange == "XAMS"
+    assert entries["ASML.AS"].last_session is None
+
+
+def test_a_delisting_for_a_ticker_outside_the_universe_is_refused(tmp_path: Path) -> None:
+    """A typo would otherwise be ignored, and the real ticker kept being retried."""
+    path = write_universe(tmp_path, NESTED + "delisted:\n  OCI.A: 2026-11-26\n")
+    with pytest.raises(ValueError, match=r"OCI\.A is not in the universe"):
+        load_universe(path)
+
+
+@pytest.mark.parametrize("value", ["soon", "2026-11-26 16:00:00", "[2026-11-26]", "2026-11"])
+def test_a_delisting_needs_a_date(tmp_path: Path, value: str) -> None:
+    path = write_universe(tmp_path, NESTED + f"delisted:\n  OCI.AS: {value}\n")
+    with pytest.raises(ValueError, match=r"OCI\.AS"):
+        load_universe(path)
+
+
+def test_a_delisted_block_must_be_a_mapping(tmp_path: Path) -> None:
+    path = write_universe(tmp_path, NESTED + "delisted:\n  - OCI.AS\n")
+    with pytest.raises(ValueError, match="must map each ticker"):
+        load_universe(path)
+
+
+def test_a_ticker_is_listed_through_its_last_session_and_not_after() -> None:
+    last = dt.date(2026, 11, 26)
+    assert is_listed(None, dt.date(2030, 1, 1))
+    assert is_listed(last, last)
+    assert not is_listed(last, dt.date(2026, 11, 27))
+    assert listed_count([None, last, None], last) == 3
+    assert listed_count([None, last, None], dt.date(2026, 11, 27)) == 2
 
 
 def test_repo_universe_file_is_valid() -> None:

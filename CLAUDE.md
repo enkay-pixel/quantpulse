@@ -446,6 +446,13 @@ buy/sell/allocation advice; keep the "not investment advice" framing intact.
   vendor's rows landed on the session before and overwrote it, which is why `fetch_daily_bars` now
   drops anything stamped outside its request
   ([incident 40](docs/development-history.md#incident-log-root-causes-worth-remembering)).
+- **A delisted ticker stays in `configs/universe.yaml`, with its last session under `delisted:`.**
+  Removing it deactivates it, and `load_price_bars` reads active tickers only, so its market's
+  models lose its whole history: survivorship bias, added by hand. Left as it was, catch-up
+  retried each later session for a bar that will never exist (OCI.AS, three runs a day from
+  2026-11-27 to 12-04). `universe.last_session` is read by ingest, catch-up, coverage, the
+  completeness check and `quantpulse status`. Anything new that expects a bar from every active
+  ticker must read it too, through `active_tickers(..., on=day)` or `listed_count`.
 - **Widening the fetch window does not recover a missing bar** — it only invents one. Measured
   on STX40.JO 2026-08-14: narrow one-day windows and a wide window return *identical* closes
   for every genuinely published date (08-11 10857, 08-12 10770). The only row the wide window

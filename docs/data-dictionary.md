@@ -28,7 +28,7 @@ Python, so a DB CHECK would duplicate that and force a migration on every new ma
 
 | Table | Grain | Purpose |
 |---|---|---|
-| `universe` | ticker | Tradable universe with metadata (name, type stock/etf, active flag, **exchange** — the source of truth for which market a ticker belongs to) |
+| `universe` | ticker | Tradable universe with metadata (name, type stock/etf, active flag, **exchange** — the source of truth for which market a ticker belongs to, and **last_session**, the last session a delisted ticker traded, NULL while listed). A delisted ticker stays active so its history keeps training; ingest, catch-up, coverage and the completeness check stop expecting a bar from it after its last session. Set from `delisted:` in `configs/universe.yaml` (since 2026-12-04) |
 | `prices` | (ticker, date) | Daily OHLCV bars, adjusted; source column, always `yfinance` (the constraint still admits `stooq`, from a fallback removed 2026-10-13). Vendor unit glitches repaired on write (see `data/cleaning.py`) |
 | `features` | (ticker, date) | Engineered features; cross-sectional ranks are computed **within** each exchange |
 | `predictions` | (ticker, date, model_version) | Champion-model forward-return scores, per market's own champion |

@@ -1,6 +1,8 @@
 """Load the configured trading universe and sync it into the database."""
 
-from dataclasses import dataclass
+import datetime as dt
+from collections.abc import Iterable
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -17,13 +19,44 @@ class UniverseEntry:
     ticker: str
     asset_type: str  # 'stock' | 'etf'
     exchange: str = DEFAULT_EXCHANGE
+    last_session: dt.date | None = None  # set once delisted: the last session it traded
+
+
+def is_listed(last_session: dt.date | None, day: dt.date) -> bool:
+    """Whether a ticker with this last session could have a bar on `day`."""
+    return last_session is None or day <= last_session
+
+
+def _parse_delisted(raw: Any, tickers: set[str]) -> dict[str, dt.date]:
+    """The `delisted:` block, as ticker -> last session. Every ticker must be in the universe:
+    a delisting is recorded on a member, and a typo would otherwise be silently ignored."""
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise ValueError("`delisted:` must map each ticker to its last session (YYYY-MM-DD)")
+    parsed: dict[str, dt.date] = {}
+    for ticker, value in raw.items():
+        name = str(ticker).upper()
+        if name not in tickers:
+            raise ValueError(f"Delisted ticker {name} is not in the universe")
+        if isinstance(value, dt.datetime) or not isinstance(value, dt.date | str):
+            raise ValueError(f"Delisted ticker {name} needs a last session date, got {value!r}")
+        try:
+            parsed[name] = value if isinstance(value, dt.date) else dt.date.fromisoformat(value)
+        except ValueError:
+            raise ValueError(
+                f"Delisted ticker {name}: {value!r} is not a YYYY-MM-DD date"
+            ) from None
+    return parsed
 
 
 def load_universe(path: Path) -> list[UniverseEntry]:
     """Parse the universe file.
 
     Accepts both shapes: the flat `etfs:`/`stocks:` layout (treated as the default
-    exchange) and the nested `exchanges: {CODE: {etfs, stocks}}` layout.
+    exchange) and the nested `exchanges: {CODE: {etfs, stocks}}` layout. A top-level
+    `delisted: {TICKER: last session}` marks members that stopped trading; they stay in
+    the universe, so their history keeps training their market's models.
     """
     raw = yaml.safe_load(path.read_text())
     if not isinstance(raw, dict):
@@ -49,7 +82,8 @@ def load_universe(path: Path) -> list[UniverseEntry]:
     duplicates = {t for t in tickers if tickers.count(t) > 1}
     if duplicates:
         raise ValueError(f"Duplicate tickers in universe: {sorted(duplicates)}")
-    return entries
+    delisted = _parse_delisted(raw.get("delisted"), set(tickers))
+    return [replace(e, last_session=delisted.get(e.ticker)) for e in entries]
 
 
 def sync_universe(session: Session, entries: list[UniverseEntry]) -> dict[str, int]:
@@ -66,6 +100,7 @@ def sync_universe(session: Session, entries: list[UniverseEntry]) -> dict[str, i
                     asset_type=entry.asset_type,
                     exchange=entry.exchange,
                     active=True,
+                    last_session=entry.last_session,
                 )
             )
             added += 1
@@ -73,10 +108,12 @@ def sync_universe(session: Session, entries: list[UniverseEntry]) -> dict[str, i
             not member.active
             or member.asset_type != entry.asset_type
             or member.exchange != entry.exchange
+            or member.last_session != entry.last_session
         ):
             member.active = True
             member.asset_type = entry.asset_type
             member.exchange = entry.exchange
+            member.last_session = entry.last_session
             updated += 1
     for ticker, member in existing.items():
         if ticker not in configured and member.active:
@@ -85,12 +122,28 @@ def sync_universe(session: Session, entries: list[UniverseEntry]) -> dict[str, i
     return {"added": added, "updated": updated, "deactivated": deactivated}
 
 
-def active_tickers(session: Session, exchange: str | None = None) -> list[str]:
-    """Active tickers, optionally for one exchange (None = every market)."""
+def active_tickers(
+    session: Session, exchange: str | None = None, on: dt.date | None = None
+) -> list[str]:
+    """Active tickers, optionally for one exchange (None = every market).
+
+    With `on`, only those still listed that day: a delisted ticker stays active so its
+    history trains, but asking the vendor for a bar after its last session gets nothing.
+    """
     stmt = select(UniverseMember.ticker).where(UniverseMember.active)
     if exchange:
         stmt = stmt.where(UniverseMember.exchange == exchange)
+    if on is not None:
+        stmt = stmt.where(
+            UniverseMember.last_session.is_(None) | (UniverseMember.last_session >= on)
+        )
     return list(session.scalars(stmt.order_by(UniverseMember.ticker)))
+
+
+def listed_count(last_sessions: Iterable[dt.date | None], day: dt.date) -> int:
+    """How many of a market's active members could have a bar on `day`, given each one's last
+    session: the denominator of that day's coverage."""
+    return sum(is_listed(last, day) for last in last_sessions)
 
 
 def options_tickers(session: Session) -> list[str]:

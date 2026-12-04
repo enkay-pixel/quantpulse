@@ -314,3 +314,12 @@ exchanges:
       - OCI.AS
       - AMG.AS
       - PNL.AS
+
+# Members that stopped trading, each with its last session. Keep a delisted ticker in its list
+# above: removing it marks it inactive, and the feature loader reads active tickers only, so its
+# market's models would lose its whole history (survivorship bias). Listed here, ingest, catch-up
+# and coverage stop expecting a bar from it after this date, and training keeps the history.
+delisted:
+  # Euronext Amsterdam delisting effective 2026-11-27, after the combination with Orascom
+  # Construction: https://oci-global.com/news-stories/press-releases/oci-announces-egm-approval-and-updated-indicative-timetable-for-orascom-construction-combination/
+  OCI.AS: 2026-11-26
