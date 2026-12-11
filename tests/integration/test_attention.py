@@ -6,7 +6,9 @@ What has to hold (ADR 0007):
 - a title that is a redirect is skipped and named, never counted;
 - the ratio is the past week's mean over the median of the 90 days before it, with windows by
   date, so a missing day shortens the week rather than pulling in a baseline day;
-- a ratio needs 60 baseline days.
+- a ratio needs 60 baseline days;
+- both windows read only the row's own article, so a renamed article starts a new series
+  instead of being measured against the old title's level.
 """
 
 import datetime as dt
@@ -101,6 +103,7 @@ def test_every_title_failing_is_an_error_but_one_failing_is_not(db_engine: Engin
 
 D0 = dt.date(2026, 1, 1)
 LATEST = D0 + dt.timedelta(days=106)
+RENAMED = D0 + dt.timedelta(days=77)
 
 
 def _seed(engine: Engine) -> None:
@@ -111,6 +114,7 @@ def _seed(engine: Engine) -> None:
                 UniverseEntry("AAPL", "stock"),
                 UniverseEntry("NPN.JO", "stock", "XJSE"),
                 UniverseEntry("SBK.JO", "stock", "XJSE"),
+                UniverseEntry("TFG.JO", "stock", "XJSE"),
             ],
         )
         session.commit()
@@ -121,6 +125,14 @@ def _seed(engine: Engine) -> None:
         # One spike inside the baseline: the median ignores it, a mean would not.
         npn_views = 500 if in_week else (10_000 if day == D0 + dt.timedelta(days=50) else 100)
         rows.append(PageView(ticker="NPN.JO", date=day, article="Naspers", views=npn_views))
+        # TFG.JO: renamed on RENAMED. The new title draws half the old one's views, as search
+        # traffic keeps arriving through the old title, which the API no longer counts.
+        if day < RENAMED:
+            rows.append(
+                PageView(ticker="TFG.JO", date=day, article="The Foschini Group", views=100)
+            )
+        else:
+            rows.append(PageView(ticker="TFG.JO", date=day, article="TFG Limited", views=50))
         # AAPL: the same, but one day of the week is missing and another is 1,000.
         if day == LATEST - dt.timedelta(days=3):
             continue
@@ -191,8 +203,27 @@ def test_too_short_a_history_has_no_ratio_rather_than_a_misleading_one(client: T
     assert sbk["baseline_90d"] is None
 
 
+def test_a_renamed_article_starts_a_new_series(client: TestClient) -> None:
+    """Measured against the old title's baseline of 100, the new title's 50 would read as
+    attention halving (ratio 0.5). Its own 23 baseline days are too few, so there is no ratio."""
+    tfg = _rows(client, "XJSE")["TFG.JO"]
+    assert tfg["article"] == "TFG Limited"
+    assert tfg["attention_ratio"] is None, "the new title was measured against the old one's level"
+    assert tfg["baseline_90d"] is None
+
+
+def test_the_week_after_a_rename_averages_only_the_new_title(client: TestClient) -> None:
+    """Two days after the rename, a week across both titles would average 85.7. The day before it,
+    the old title still has its own baseline."""
+    days = client.get("/research/attention/tfg.jo/history").json()["days"]
+    after = next(d for d in days if d["date"] == str(RENAMED + dt.timedelta(days=2)))
+    assert after["views_7d"] == pytest.approx(50)
+    before = next(d for d in days if d["date"] == str(RENAMED - dt.timedelta(days=1)))
+    assert before["baseline_90d"] == pytest.approx(100)
+
+
 def test_each_market_sees_only_its_own_stocks(client: TestClient) -> None:
-    assert set(_rows(client, "XJSE")) == {"NPN.JO", "SBK.JO"}
+    assert set(_rows(client, "XJSE")) == {"NPN.JO", "SBK.JO", "TFG.JO"}
     assert set(_rows(client, "XNYS")) == {"AAPL"}
 
 

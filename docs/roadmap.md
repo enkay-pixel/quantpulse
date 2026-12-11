@@ -499,8 +499,13 @@ ignore stays, with this reason. *Reopen when the verdict is saved (about 2026-12
 11. **The paper options book** ([ADR 0008](adr/0008-options-book-the-signal-as-spreads.md)) runs
     from 2026-10-19 live; the cohorts before are replay. A cohort is a month, so it takes years to
     separate options from shares — read it no sooner. From 2026-10-19 the nightly capture also keeps
-    the contracts the book holds at any strike, so "last quote" marks should become rare; count
-    them at the first live cohort's close to confirm. Options *models* — implied-volatility
+    the contracts the book holds at any strike, so "last quote" marks were expected to become rare.
+    **They did not** (counted 2026-12-11 at the first live cohort's exit marks, 2026-12-10): 9 of
+    its 16 spreads are valued on a last quote, against 7 of 20 in the last replay cohort. The
+    capture works, every leg on all 20 days; the quotes fail the soundness test instead, mostly
+    out-of-the-money legs the day before expiry with no bid
+    ([ADR 0008](adr/0008-options-book-the-signal-as-spreads.md#measured-2026-12-11-the-first-live-cohorts-last-quote-marks)).
+    Whether to change that rule is still open. Options *models* — implied-volatility
     change, return on a structure — wait for about 250 snapshot days and the shadow verdict, then
     get their own lineage, gate and shadow.
 12. **More markets, in waves ([M13 plan](plans/m13-europe-wave.md), approved 2026-10-22).** Europe

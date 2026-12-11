@@ -79,7 +79,7 @@ any sample size.
 | `fct_iv_surface` | (ticker, snapshot_date, expiry, option_type, moneyness_bucket) | Mean IV — the volatility smile/skew and term structure (NYSE) |
 | `fct_gamma_by_strike` | (snapshot_date, ticker, strike) | Option dollar gamma per 1% move (gamma × OI × 100 × spot² × 0.01), calls and puts apart, over live contracts with a sane IV — the stock a hedger would trade if a dealer were on the other side of every contract. The one definition the positioning mart and the strike chart read (NYSE) |
 | `fct_positioning` | (ticker, snapshot_date) | Research branch: call and put gamma against 20-session average dollar volume, the near-term share of call gamma, and short interest joined as of the day it became known. Fuel for a squeeze, not timing (NYSE) |
-| `fct_attention` | (ticker, date), newest 400 days | Research branch, both markets: the past week's mean Wikipedia views over the median of the 90 days before it (`attention_ratio`), windows by date so a missing day shortens a window instead of stretching it; null under 60 baseline days |
+| `fct_attention` | (ticker, date), newest 400 days | Research branch, both markets: the past week's mean Wikipedia views over the median of the 90 days before it (`attention_ratio`), windows by date so a missing day shortens a window instead of stretching it, and over the row's own article only, so a renamed article starts a new series; null under 60 baseline days |
 
 ### Why two marts can disagree about the live day count
 

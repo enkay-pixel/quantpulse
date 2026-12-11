@@ -556,6 +556,16 @@ A name already in `configs/universe.yaml` fails the run by name, and a unit test
 that. Removing a name takes it off the pages but keeps its history. Chains are captured only
 after the US close, like the universe's.
 
+## When an attention title is skipped
+
+The research run checks every title in `configs/attention.yaml` against Wikipedia first and skips,
+by name, any that has become a redirect, a disambiguation page or missing (`skipping RIO.L: 'Rio
+Tinto (corporation)' is redirect` in the daemon log). A skipped ticker gets no new page views until
+its title is fixed. Point it at the article the redirect leads to, then rebuild the Dagster images
+(configs are copied into them). The next run fetches from the day after the ticker's newest stored
+day, and the ratio restarts on the new title after 60 days
+([ADR 0007](adr/0007-research-branch-evidence-not-instructions.md)).
+
 ## Ownership filings from SEC EDGAR
 
 The Positioning tab's ownership section reads insider trades (Form 4) and stakes over 5%

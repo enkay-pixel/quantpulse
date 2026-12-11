@@ -105,3 +105,21 @@ the same download, so they agree wherever both hold a contract.
 The pricing rules are unchanged, so `LIVE_SINCE` stays at 2026-10-19. The capture starts that night,
 so every mark before it is computed exactly as before, and every live cohort has its held quotes
 from its first day.
+
+### Measured 2026-12-11: the first live cohort's last-quote marks
+
+The capture was expected to make "last quote" marks rare. It did not. The first live cohort
+(opened 2026-11-10, exit marks taken 2026-12-10, the day before its 2026-12-11 expiry) has 9 of
+its 16 spreads on a last quote, against 7 of 20 in the last replay cohort (2026-10-12).
+
+The quotes are there: every one of the 32 legs was captured on all 20 snapshot days. They fail the
+soundness test in rule 3. On the exit day, seven of the nine have a leg with no bid (an
+out-of-the-money option a day from expiry) and two have a leg whose bid equals its ask; KO's long
+leg is also 32% wide (1.72/2.37). The test asks every leg for a real bid below its ask, though
+closing a spread trades one side of each: the long leg sells at its bid, the short leg buys back
+at its ask.
+
+Valued instead on those traded sides, the exit marks move the book's equity by +0.0015 (0.9413 at
+2026-12-10). Most of it is KO (stale 0.66 against 1.68). ADBE goes 0.62 to 0.00, TSLA 0.31 to
+0.06, AMD 0.27 to 0.00, and the other five change by 0.08 or less. Changing the rule would revalue
+every cohort, replay and live, so it is left as a decision rather than made on one cohort.
