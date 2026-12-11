@@ -5,7 +5,9 @@
 # given and nothing else — views that arrive through a redirect are not included — so a title
 # that is a redirect returns a small, plausible-looking number that is simply wrong. Each fetch
 # resolves the titles first and skips any that is a redirect, a disambiguation page or missing,
-# naming it in the run log.
+# naming it in the run log. When Wikipedia renames an article, point the ticker at the new title:
+# the next fetch fills the gap from the day after the newest stored one, and fct_attention starts a
+# new series at the change, so the ratio reads null for 60 days instead of a false collapse.
 #
 # Stocks only. ETFs and the JSE benchmark are left out: a fund's page measures interest in the
 # fund, not in any company. Dual-listed companies (BHP, Anglo American, British American
@@ -86,7 +88,7 @@ titles:
   SHEL.L: Shell plc
   HSBA.L: HSBC
   ULVR.L: Unilever
-  RIO.L: Rio Tinto (corporation)
+  RIO.L: Rio Tinto Group
   BP.L: BP
   REL.L: RELX
   GSK.L: GSK plc
@@ -263,7 +265,7 @@ titles:
   BESI.AS: Besi
   AGN.AS: Aegon
   AKZA.AS: AkzoNobel
-  RAND.AS: Randstad NV
+  RAND.AS: Randstad (company)
   VPK.AS: Vopak
   IMCD.AS: null  # no English article: "IMCD" leads to a kidney anatomy page
   SBMO.AS: SBM Offshore

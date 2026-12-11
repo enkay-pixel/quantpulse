@@ -7,6 +7,13 @@
 -- counts, so a day the API did not publish shortens a window instead of stretching it. A ratio
 -- needs 60 baseline days; before that it is null.
 --
+-- Both windows read only the days counted under the row's own article. When Wikipedia renames
+-- an article, search traffic keeps arriving through the old title for weeks, and the page-view
+-- API does not count it under the new one: Rio Tinto's new title drew 205-240 views a day after
+-- its 2026-12-08 rename while the old one, by then a redirect, still drew 337-433. Measured
+-- against the old title's baseline, the rename would read as attention halving. A new title
+-- therefore starts its own series, with no ratio until it has 60 baseline days.
+--
 -- Only the newest 400 days are computed, anchored to the newest stored day rather than today so
 -- the output depends on the data alone: the page reads the latest ratio and a year of history,
 -- and the full record stays in page_views for anything that needs more.
@@ -22,7 +29,8 @@ weekly as (
         article,
         views,
         avg(views) over (
-            partition by ticker order by date range between interval '6 days' preceding and current row
+            partition by ticker, article order by date
+            range between interval '6 days' preceding and current row
         ) as views_7d
     from views
 ),
@@ -41,7 +49,10 @@ baseline as (
         count(*) as baseline_days
     from recent as r
     inner join views as b
-        on b.ticker = r.ticker and b.date between r.date - 96 and r.date - 7
+        on
+            b.ticker = r.ticker
+            and b.article = r.article
+            and b.date between r.date - 96 and r.date - 7
     group by r.ticker, r.date
 )
 

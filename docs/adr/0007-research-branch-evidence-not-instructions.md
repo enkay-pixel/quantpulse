@@ -121,6 +121,14 @@ sets the past week's mean against the median of the 90 days before it.
   Meta Platforms from 2021-10-28, TFG Limited from 2023-11-15, Clicks from 2025-04-27. Earlier days
   are absent rather than zero, and a ratio needs 60 baseline days, so a fresh rename shows no ratio
   instead of a false spike.
+- **A rename after the history is stored starts a new series** (since 2026-12-11). Search traffic
+  keeps arriving through the old title for weeks, and the API no longer counts it under the new
+  one: after Rio Tinto's article moved to "Rio Tinto Group" on 2026-12-08, the new title drew
+  205–240 views a day while the old one, by then a redirect, still drew 337–433. Against the old
+  title's level that reads as attention halving, so `fct_attention` computes both windows over the
+  row's own article only, and the new title shows no ratio until it has 60 baseline days. The old
+  title's days stay stored, each row naming its article. Randstad moved to "Randstad (company)" on
+  2026-10-29 and was skipped until the same change.
 
 **What attention showed for GameStop, on this page's own definition** (measured 2026-10-16):
 

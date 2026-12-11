@@ -330,7 +330,9 @@ models:
       - name: views_7d
         tests: [not_null]
       - name: attention_ratio
-        description: Past week's mean views over the prior 90 days' median; null under 60 baseline days.
+        description: >
+          Past week's mean views over the prior 90 days' median, both over the row's own article only;
+          null under 60 baseline days, so a renamed article shows no ratio until its new title has them.
         tests:
           - dbt_utils.expression_is_true:
               arguments:
