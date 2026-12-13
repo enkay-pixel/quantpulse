@@ -123,8 +123,12 @@ The `decide_promotion` docstring says the same.
 
 ## Out of scope
 
-- The wording of `reason`: tests check only that it is non-empty (P10). Which rule fired is
-  shown by inputs built so that only one rule can decide.
+- The wording of `reason`: the spec's tests check only that it is non-empty (P10). Which rule
+  fired is shown by inputs built so that only one rule can decide. One constraint stands:
+  existing tests in `tests/unit/test_promotion.py` assert words in the reasons of the rules
+  they cover (for example "no champion", "fit-free rule", "materially worse book", "below the
+  floor", "NaN"), so a rule that already exists keeps those words in its reason. Reasons for
+  new rejections (a NaN drawdown, a NaN-IC champion judged as first) are free.
 - The margin and width values themselves (they are measured, see the findings page), and
   how they are measured.
 - Demotion (`audit_champion`, `demote_champion`) and the champion/registry agreement check.
@@ -133,7 +137,12 @@ The `decide_promotion` docstring says the same.
 - Infinite metric values: the spec does not define them, and tests do not generate them
   (Hypothesis strategies use finite floats).
 - Rewriting the existing tests in `tests/unit/test_promotion.py` and the integration tests;
-  the spec's tests are new files.
+  the spec's tests are new files. **One exception, caused by decision 1 (P6):**
+  `test_the_floor_applies_only_to_the_first_champion` uses a champion with no IC, which P6 now
+  judges as first, so its Sharpe −0.10 candidate would be rejected. The tester changes that
+  test before any code is written, in its own commit on this branch: the champion gets
+  `holdout_ic` 0.0, so the test checks what its docstring says (a measurable incumbent means
+  the margin rule governs, P8). It passes under both the current code and this spec.
 
 ## Open questions
 
