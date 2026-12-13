@@ -56,12 +56,17 @@ buy/sell/allocation advice; keep the "not investment advice" framing intact.
   turned out to be a third of the JSE's noise — and 0.017 XPAR, 0.023 XSWX, 0.031 XAMS, measured
   2026-10-28, and 0.009 XETR, re-measured on its first champion 2026-10-31;
   [findings/promotion-margin.md](docs/findings/promotion-margin.md)),
-  IC ≥ 0, DD > −35%, Sharpe kept only as a wide veto (`max_sharpe_regression`
+  IC ≥ 0, DD ≥ −35%, Sharpe kept only as a wide veto (`max_sharpe_regression`
   0.50) applied **after** IC decides. A **first** champion must clear `min_first_sharpe`
   (0.0) — without it a model that lost money out-of-sample becomes the dashboard's
-  champion. Why IC: refitting one spec with only the seed changed moves Sharpe by sd
-  0.12–0.24 and moves it ~2.0 across six-month windows, while IC moves by 0.003–0.004
-  (0.005–0.013 since early stopping moved to IC).
+  champion. Rules for unmeasured metrics (user's decisions, 2026-12-13;
+  [spec](docs/specs/promotion-gate.md)): a NaN in **any** of the candidate's Sharpe, IC or
+  drawdown blocks it; a champion whose re-scored IC is NaN means the candidate is **judged as
+  a first champion** (`min_first_sharpe` applies); and when the champion's re-scored Sharpe is
+  NaN the veto can't run, so the candidate must clear `min_first_sharpe` instead. Why IC:
+  refitting one spec with only the seed changed moves Sharpe by sd 0.12–0.24 and moves it ~2.0
+  across six-month windows, while IC moves by 0.003–0.004 (0.005–0.013 since early stopping
+  moved to IC).
   The old 0.05 Sharpe margin sat 5–10× **below** its own noise floor.
   Since 2026-08-14 a candidate must also beat a **standing competitor** — a fit-free
   63-day momentum rule scored on the same holdout — by the same margin, first champions

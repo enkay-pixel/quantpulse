@@ -69,11 +69,25 @@ def decide_promotion(
 ) -> PromotionDecision:
     """Pure decision: should `candidate` replace `champion`? (NaN-safe: NaN never promotes.)
 
-    `baseline` is the standing competitor — a fit-free momentum rule scored on the same
-    holdout. Beating the incumbent is not enough on its own: a lineage of models can beat
-    each other while all of them lose to a rule that fits on one line, which has happened
-    here. Optional so the unit tests of the other rules stay readable; the production path
-    always supplies one, and a test enforces that.
+    The rules, in order:
+
+    - **Unmeasured metrics block.** A NaN or missing Sharpe, IC or drawdown on the
+      candidate rejects it, whatever the champion and baseline hold: a metric that could
+      not be measured never lets a model through.
+    - **Floors.** IC ≥ `min_ic` and drawdown ≥ `max_drawdown_floor` (exactly -35% passes).
+    - **Baseline.** `baseline` is the standing competitor — a fit-free momentum rule scored
+      on the same holdout. Beating the incumbent is not enough on its own: a lineage of
+      models can beat each other while all of them lose to a rule that fits on one line,
+      which has happened here. The candidate's IC must reach the baseline's + the margin,
+      and a NaN baseline IC blocks. Optional so the unit tests of the other rules stay
+      readable; the production path always supplies one, and a test enforces that.
+    - **First champion.** With no champion, or a champion whose re-scored IC is NaN (there
+      is nothing measurable to beat), the candidate is judged as a first champion: its
+      Sharpe must be ≥ `min_first_sharpe` (0.0 clears it).
+    - **Against a champion.** IC must reach the champion's + the margin, then the Sharpe
+      veto: Sharpe may fall at most `max_sharpe_regression` below the champion's. When the
+      champion's re-scored Sharpe is NaN the veto cannot run, so the candidate must clear
+      `min_first_sharpe` instead.
     """
     p = policy or PromotionPolicy()
     cand_sharpe = candidate.get(SHARPE, float("nan"))
@@ -82,9 +96,13 @@ def decide_promotion(
 
     if math.isnan(cand_sharpe):
         return PromotionDecision(False, "candidate holdout Sharpe is NaN")
-    if not math.isnan(cand_ic) and cand_ic < p.min_ic:
+    if math.isnan(cand_ic):
+        return PromotionDecision(False, "candidate holdout IC is NaN — it cannot be ranked")
+    if math.isnan(cand_dd):
+        return PromotionDecision(False, "candidate holdout drawdown is NaN — its risk is unknown")
+    if cand_ic < p.min_ic:
         return PromotionDecision(False, f"candidate IC {cand_ic:.4f} below floor {p.min_ic}")
-    if not math.isnan(cand_dd) and cand_dd < p.max_drawdown_floor:
+    if cand_dd < p.max_drawdown_floor:
         return PromotionDecision(
             False, f"candidate drawdown {cand_dd:.2%} worse than floor {p.max_drawdown_floor:.2%}"
         )
@@ -100,8 +118,6 @@ def decide_promotion(
         base_ic = baseline.get(IC, float("nan"))
         if math.isnan(base_ic):
             return PromotionDecision(False, "baseline IC is NaN — cannot show the model earns it")
-        if math.isnan(cand_ic):
-            return PromotionDecision(False, "candidate IC is NaN — cannot compare to baseline")
         if cand_ic < base_ic + p.min_ic_improvement:
             return PromotionDecision(
                 False,
@@ -110,24 +126,23 @@ def decide_promotion(
                 "fit-free rule has not earned a promotion",
             )
 
-    if champion is None:
+    # A champion whose re-scored IC is NaN gives the candidate nothing measurable to beat,
+    # so it is judged as a first champion. Waving it through instead let a Sharpe -0.8
+    # candidate promote on the baseline alone (decision of 2026-12-13).
+    champ_ic = float("nan") if champion is None else champion.get(IC, float("nan"))
+    if champion is None or math.isnan(champ_ic):
+        incumbent = "no champion exists" if champion is None else "champion has no comparable IC"
         if cand_sharpe < p.min_first_sharpe:
             return PromotionDecision(
                 False,
-                f"first candidate holdout Sharpe {cand_sharpe:.3f} is below the floor "
-                f"{p.min_first_sharpe:.2f} — no champion is better than a losing one",
+                f"{incumbent}, and the candidate's holdout Sharpe {cand_sharpe:.3f} is below the "
+                f"floor {p.min_first_sharpe:.2f} — no champion is better than a losing one",
             )
-        return PromotionDecision(True, "no champion exists — promoting first viable model")
+        return PromotionDecision(True, f"{incumbent} — promoting first viable model")
 
     # IC decides. The Sharpe veto is applied *after*, and only to a candidate that would
     # otherwise be promoted — a veto that runs first is not a veto, it is the primary test,
     # and it would quietly restore Sharpe as the decider this gate was rewritten to demote.
-    champ_ic = champion.get(IC, float("nan"))
-    if math.isnan(champ_ic):
-        return PromotionDecision(True, "champion has no comparable IC — promoting candidate")
-    if math.isnan(cand_ic):
-        return PromotionDecision(False, "candidate IC is NaN")
-
     required = champ_ic + p.min_ic_improvement
     if cand_ic < required:
         return PromotionDecision(
@@ -137,9 +152,19 @@ def decide_promotion(
         )
 
     # Ranking better while the book gets materially worse is not an upgrade. Wide on
-    # purpose: only a collapse far beyond the metric's own noise may overrule IC.
+    # purpose: only a collapse far beyond the metric's own noise may overrule IC. When the
+    # champion's Sharpe cannot be measured the veto cannot run, and the first-champion floor
+    # stands in for it rather than letting the check lapse (decision of 2026-12-13).
     champ_sharpe = champion.get(SHARPE, float("nan"))
-    if not math.isnan(champ_sharpe) and cand_sharpe < champ_sharpe - p.max_sharpe_regression:
+    if math.isnan(champ_sharpe):
+        if cand_sharpe < p.min_first_sharpe:
+            return PromotionDecision(
+                False,
+                f"candidate IC {cand_ic:.4f} beats champion {champ_ic:.4f}, but the champion's "
+                f"Sharpe is NaN, so the veto cannot run, and the candidate's Sharpe "
+                f"{cand_sharpe:.3f} is below the floor {p.min_first_sharpe:.2f}",
+            )
+    elif cand_sharpe < champ_sharpe - p.max_sharpe_regression:
         return PromotionDecision(
             False,
             f"candidate IC {cand_ic:.4f} beats champion {champ_ic:.4f}, but Sharpe "
