@@ -10,6 +10,8 @@ the widest table, which the old 4,000 rows did not (19 columns x 4,000 = 76,000)
 import ast
 from pathlib import Path
 
+import pytest
+
 from quantpulse.db.base import Base
 from quantpulse.utils import POSTGRES_MAX_BIND_PARAMS, UPSERT_CHUNK_ROWS
 
@@ -66,6 +68,8 @@ def _sites() -> list[tuple[str, int, bool]]:
     return sites
 
 
+# Reads the package's source as text, so a mutation run, which rewrites that source, skips it.
+@pytest.mark.source_text
 def test_every_bulk_insert_is_written_in_batches() -> None:
     sites = _sites()
     # Guards the guard: a matcher that finds nothing passes everything.

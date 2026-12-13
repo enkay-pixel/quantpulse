@@ -27,7 +27,7 @@ VENV_BIN ?= $(VENV_DIR)/bin
 # ruff takes file paths and mypy resolves via mypy_path, so neither needs it.
 VENV_PYTHON_SRC := PYTHONPATH=$(CURDIR)/src $(VENV_PYTHON)
 
-.PHONY: install lock fmt lint type test test-all hooks build up up-build down ps status screenshots logs clean bootstrap dbt-build dbt-docs glossary
+.PHONY: install lock fmt lint type test test-all mutate hooks build up up-build down ps status screenshots logs clean bootstrap dbt-build dbt-docs glossary
 
 dbt-build:  ## Run dbt models + tests against local Postgres
 	set -a && . ./.env && set +a && $(VENV_BIN)/dbt build --project-dir transform --profiles-dir transform
@@ -97,8 +97,13 @@ ps:  ## Show stack status
 logs:  ## Tail stack logs
 	docker compose logs -f --tail=100
 
+mutate:  ## Mutation-test one module: make mutate MODULE=quantpulse.options.pricing (unit tests only, about 5 min)
+	@test -n "$(MODULE)" || { echo "usage: make mutate MODULE=quantpulse.<package>.<module>"; exit 2; }
+	PYTHONDONTWRITEBYTECODE=1 $(VENV_BIN)/mutmut run "$(MODULE)*"
+	$(VENV_BIN)/mutmut results
+
 clean:  ## Remove caches
-	rm -rf .pytest_cache .mypy_cache .ruff_cache .coverage htmlcov
+	rm -rf .pytest_cache .mypy_cache .ruff_cache .coverage htmlcov mutants
 	find . -type d -name __pycache__ -not -path "./node_modules/*" -exec rm -rf {} +
 
 backup:  ## Snapshot the market database (options history + live record are unbackfillable)

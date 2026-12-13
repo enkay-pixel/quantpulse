@@ -112,6 +112,7 @@ buy/sell/allocation advice; keep the "not investment advice" framing intact.
   ([incident 38](docs/development-history.md#incident-log-root-causes-worth-remembering)).
   Node from Homebrew.
 - QA loop: `make fmt lint type test` · `make test-all` (integration; needs stack up) ·
+  `make mutate MODULE=quantpulse.<package>.<module>` (mutation testing, one module at a time) ·
   `cd web && npm run lint && npm run test && npm run build` · `make dbt-build`.
 - Stack: `make up` / `make down` (docker compose; Docker Desktop must be running).
 - Check-in: `make status` — stack, flagged jobs, PRs and alerts, then `quantpulse status`
@@ -152,7 +153,17 @@ buy/sell/allocation advice; keep the "not investment advice" framing intact.
   CI's **Python** is pinned the same way, to the pipeline image's (`python-version` on setup-uv
   against `docker/dagster.Dockerfile`): unnamed, it was the runner's, and `ubuntu-latest` moving
   to 26.04 on 2026-10-28 made that 3.14, where the locked dbt stack fails to import.
-- mypy strict-ish; pytest markers: `integration` needs live Postgres.
+- mypy strict-ish; pytest markers: `integration` needs live Postgres; `source_text` marks a test
+  that reads the package's source as text, which mutation runs skip (mutmut rewrites that source).
+- Property-based tests use Hypothesis, with profiles in `tests/conftest.py`: CI (`CI=true`) draws
+  the same examples every run, so a red build means the code changed; locally each run explores new
+  inputs and replays any failure it found first (`.hypothesis/`, gitignored). Pin every edge case a
+  property must always cover with `@example`, since a random draw may not reach it. A counterexample
+  Hypothesis finds is a bug report: keep it as an `@example` once fixed.
+- Mutation testing uses mutmut (`[tool.mutmut]` in pyproject). It edits a module's code one small
+  change at a time and reruns the tests that reach each change; a change no test notices
+  ("survived") is behaviour nothing checks. It copies the repo into `mutants/` (gitignored), so a
+  test that reads a file outside `src/` and `tests/` needs that path in `also_copy`.
 - dbt: `transform/`, profiles via env vars, tests use the `arguments:` nesting,
   package pins in `transform/package-lock.yml` (committed). Marts join the Dagster
   graph via dagster-dbt (group `transform`); sources map with `meta.dagster.asset_key`.

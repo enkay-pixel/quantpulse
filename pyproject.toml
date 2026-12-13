@@ -58,6 +58,12 @@ dev = [
     # not by hand.
     "pytest==9.2.0",
     "pytest-cov==7.1.0",
+    # Property-based tests: a test states a property and Hypothesis searches for inputs that
+    # break it, shrinking any it finds to the smallest. Profiles live in tests/conftest.py.
+    "hypothesis==6.173.2",
+    # Mutation testing: mutmut makes small changes to the code and reruns the tests that cover
+    # it; a change no test notices marks a property nobody checks. Config is [tool.mutmut].
+    "mutmut==3.10.0",
     "ruff==0.17.6",
     "mypy==1.19.1",
     "pre-commit>=4.6.1",
@@ -137,6 +143,7 @@ testpaths = ["tests"]
 addopts = "-ra --strict-markers"
 markers = [
     "integration: tests that need a running Postgres (deselect with '-m \"not integration\"')",
+    "source_text: tests that read the package's source as text; mutation runs skip them, since mutmut rewrites that source",
 ]
 # A warning raised from this project's own code fails the run that introduces it, rather than
 # scrolling past in a wall of third-party noise. That includes a library's deprecation when our
@@ -183,6 +190,21 @@ filterwarnings = [
     # anywhere else in this project still fails.
     "ignore:unclosed file .*dbt\\.log:ResourceWarning",
     "ignore:.*dbt\\.log.*:pytest.PytestUnraisableExceptionWarning",
+]
+
+[tool.mutmut]
+# Mutation testing: `make mutate MODULE=quantpulse.options.pricing` changes that module's code one
+# small edit at a time and reruns the tests that cover each edit. An edit no test notices is a
+# "survivor": behaviour nothing checks. Every run copies the package into mutants/ and runs the
+# unit tests once there, so the copy needs every file those tests read (also_copy).
+source_paths = ["src/quantpulse/"]
+pytest_add_cli_args = ["-m", "not integration and not source_text", "-p", "no:cacheprovider"]
+pytest_add_cli_args_test_selection = ["tests/"]
+also_copy = [
+    "configs/", "docker/", "docker-compose.yml", "transform/", "web/src/", "web/package.json",
+    "scripts/", "docs/", ".github/", "alembic/", "alembic.ini", "README.md", "CLAUDE.md",
+    "Makefile", ".pre-commit-config.yaml", ".python-version", ".gitleaks.toml",
+    ".markdownlint.yaml", ".env.example", ".dockerignore", "LICENSE",
 ]
 
 [tool.coverage.run]
