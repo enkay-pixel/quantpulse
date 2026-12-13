@@ -76,8 +76,12 @@ property holds for any finite policy values, not only the defaults.
 - **P12.** On the production path, for every market in `EXCHANGES`: every call to
   `score_holdout` during the run, and the call to `standing_competitor_metrics`, gets that
   market's `Exchange.quantile_width`; every frame scored has exactly the candidate's holdout
-  rows (the same set of `(date, ticker)` pairs; only `pred` may differ); and the champion is
-  scored only when the market has one.
+  rows (the same set of `(date, ticker)` pairs; only `pred` may differ); the champion is
+  scored when, and only when, the market has one, on `pred` from `registry.predict_with` with
+  the loaded champion; and `decide_promotion` receives the results of those calls: the
+  candidate's `score_holdout` result as `candidate`, the champion's re-score as `champion` (or
+  `None` when the market has no champion), and `standing_competitor_metrics`' result as
+  `baseline`.
 - **P13.** On the production path, `decide_promotion` always receives a baseline (never
   `None`), first champions included.
 - **P14.** `PromotionPolicy()` has `min_ic_improvement` 0.006, `max_drawdown_floor` −0.35,
@@ -115,7 +119,7 @@ cfg=None, tracking_uri=None, exchange=...)`.
   training, as the wiring tests in `tests/unit/test_promotion.py` already do):
   `pipeline.build_dataset`, `pipeline.tune_hyperparameters`, `pipeline.train_final_model`,
   `pipeline.registry` (`log_candidate`, `load_champion`, `predict_with`, `training_span`,
-  `promote`), and the `session` (any object with `add` and `commit`). Nothing else is
+  `promote`), and the `session` (any object with an `add` method). Nothing else is
   replaced, so the code between these points runs as in production.
 - The market list and each market's margin and width come from
   `quantpulse.data.calendar.EXCHANGES`, read in the test, not copied into it.
@@ -156,7 +160,8 @@ The `decide_promotion` docstring says the same.
   existing tests in `tests/unit/test_promotion.py` assert words in the reasons of the rules
   they cover (for example "no champion", "fit-free rule", "materially worse book", "below the
   floor", "NaN"), so a rule that already exists keeps those words in its reason. Reasons for
-  new rejections (a NaN drawdown, a NaN-IC champion judged as first) are free.
+  new rejections (a NaN drawdown, a NaN-IC champion judged as first, the floor that replaces
+  the veto for a NaN-Sharpe champion, as in E10) are free.
 - The margin and width values themselves (they are measured, see the findings page), and
   how they are measured.
 - Demotion (`audit_champion`, `demote_champion`) and the champion/registry agreement check.
