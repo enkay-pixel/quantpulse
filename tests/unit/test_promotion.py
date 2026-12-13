@@ -85,7 +85,7 @@ def test_first_champion_with_positive_sharpe_is_promoted() -> None:
 def test_the_floor_applies_only_to_the_first_champion() -> None:
     """Once an incumbent exists the margin rule governs; a challenger is judged against it,
     not against zero."""
-    champion = {"holdout_sharpe": -0.50}
+    champion = {"holdout_sharpe": -0.50, "holdout_ic": 0.0}
     challenger = {"holdout_sharpe": -0.10, "holdout_ic": 0.01, "holdout_max_drawdown": -0.10}
     assert decide_promotion(challenger, champion).promote
 
