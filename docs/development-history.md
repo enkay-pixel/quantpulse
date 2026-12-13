@@ -964,6 +964,21 @@ seeds quotes and asserts no expiries "because no marts were built", and
 time. `db_engine` now drops the schema too, so every test that takes it starts with no marts.
 Removing that drop makes the pair fail again.
 
+**Properties and mutants (2026-12-13).** Two tools were added to test the tests. Hypothesis turns
+a test into a property checked over generated inputs, shrinking any counterexample to its
+smallest form; CI draws the same examples every run, local runs explore new ones
+(`tests/conftest.py`). mutmut makes small edits to a module's code and reruns the tests that reach
+each edit: an edit no test notices "survives", and marks behaviour nothing checks. Its first run,
+on `options/pricing.py` (the module's docstring calls it "the tested core"), took 4.5 minutes and
+left **41 of 170 mutants alive**. Among them: theta's interest-rate term with its sign flipped,
+and theta scaled by ×365 instead of ÷365 (the only theta test checks it is negative, which both
+edits keep), volatility divided by √t instead of multiplied (every test prices at one year to
+expiry, where √t = 1), and the degenerate-input guard loosened at a zero strike. The 129 killed
+are the evidence that the run tests the mutated code rather than the installed package. Line
+coverage could not have shown this: the code holding every survivor runs in the tests. One test
+needed a marker, `source_text`, because it parses the package's source, which a mutation run
+rewrites.
+
 ## Owner preferences (established in-session)
 
 Portfolio value matters (clean history, badges, README-first); honesty over flash —

@@ -9,12 +9,23 @@ with a connection error naming the test, rather than silently reading production
 marked `integration` are exempt, since a real database is what they are for.
 """
 
+import os
 from collections.abc import Iterator
 
 import pytest
+from hypothesis import settings
 
 from quantpulse.config import get_settings
 from quantpulse.db import get_engine
+
+# Property-based tests (Hypothesis). In CI, which sets CI=true, every run draws the same examples,
+# so a red build means the code changed rather than the dice. Locally each run explores new
+# inputs, and any failure it finds is kept in .hypothesis/ and replayed first next time. Neither
+# profile has a per-example deadline: a busy laptop or runner would make timing failures flaky.
+# HYPOTHESIS_PROFILE=ci reproduces CI's draws locally.
+settings.register_profile("ci", derandomize=True, deadline=None, print_blob=True)
+settings.register_profile("dev", deadline=None, print_blob=True)
+settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "ci" if os.environ.get("CI") else "dev"))
 
 # Port 1 refuses instantly rather than hanging on a connect timeout.
 NOWHERE = "postgresql+psycopg://nobody:nobody@127.0.0.1:1/nodb"

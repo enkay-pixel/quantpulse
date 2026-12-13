@@ -18,6 +18,9 @@ dist/
 .ruff_cache/
 .coverage
 htmlcov/
+# Hypothesis's example database (failures it found, replayed first) and mutmut's working copy.
+/.hypothesis/
+/mutants/
 
 # Data & artifacts (regenerable, live in Postgres/MLflow volumes).
 # Root-anchored: a bare `data/` would also match src/quantpulse/data and
