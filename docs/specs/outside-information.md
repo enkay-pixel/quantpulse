@@ -36,7 +36,9 @@ Three choices, each from the rules above:
 2. **Many windows that do not overlap.** One holdout is one sample of the market. Here each market
    gives about 68 forward windows of 21 sessions, back to back from 2021 to 2026.
 3. **Pooled.** The decision rests on one figure per kind across all seven markets (about 475
-   windows), not on fourteen separate tests.
+   windows), not on fourteen separate tests. Its error is measured from how the markets move
+   together, not assumed from their being independent: the origins fall in the same months and the
+   factors are common to all seven.
 
 The run reports the smallest effect it could have resolved. If that is larger than the effect,
 the answer is "not resolved", and the report says what it would take.
@@ -104,6 +106,9 @@ ending at the row before `t`. It is missing with fewer than 200 complete pairs, 
 regressors are collinear in the window. Each factor gets its own fit, so each exposure is the
 stock's sensitivity to that factor beyond what the market explains.
 
+The two regressors are **collinear** in a window when either has zero variance over its complete
+pairs, or when the absolute Pearson correlation between them is at least 0.999.
+
 **Ranks.** Each value is replaced by its percentile rank among the market's tickers on the same
 date (`rank(pct=True)`, as the existing `*_cs_rank` features do). A missing value stays missing,
 and LightGBM handles it as missing.
@@ -134,15 +139,34 @@ For each group, and against each comparison arm:
 
 1. **Per market:** the contrast per origin; its mean; a Newey–West standard error with lag 3
    (`metrics.newey_west_se`); `t = mean / se`.
-2. **Pooled:** `D` is the mean of the seven market means, each market weighted equally.
-   `SE_D = sqrt(sum of the seven squared standard errors) / 7`, and `t_D = D / SE_D`.
-3. **Halves:** the same pooled mean over each market's first half of origins (the first
-   `n // 2`) and over the rest.
-4. **Label:**
+2. **Monthly series:** each origin is placed in the calendar month of its origin date. For each
+   month, a market's value is the mean of its contrasts at origins in that month, and the month's
+   **pooled value** `c_m` is the mean of those values over the markets with an origin in it. The
+   months with at least one origin, in date order, form the pooled series.
+3. **Pooled:** `D` is the mean of the pooled series.
+   - `se_months` is `newey_west_se` of the pooled series with lag 3. It measures the error from the
+     data, so markets that move together widen it.
+   - `se_independent` is `sqrt(sum of the seven per-market squared standard errors) / 7`, the
+     error if the markets were independent.
+   - `SE_D` is the larger of the two, and `t_D = D / SE_D`. Taking the larger keeps a negative
+     correlation between markets, which nothing here predicts, from narrowing the error.
+   - `cross_corr` is reported beside them: the mean, over the 21 pairs of markets, of the Pearson
+     correlation of the two markets' monthly values over the months both have. A pair sharing fewer
+     than 12 months is left out, and with no pair left it is missing.
+4. **Halves:** `D` over the pooled series' first half of months (the first `n // 2`) and over the
+   rest.
+5. **Label:**
    - **shown to help** when `t_D ≥ 2.0` and both halves are above 0;
    - **shown to hurt** when `t_D ≤ −2.0` and both halves are below 0;
-   - **not resolved** otherwise.
-5. **Smallest resolvable effect:** `2 × SE_D`, reported with every label.
+   - **not resolved** otherwise, including whenever `t_D` or a half is missing.
+
+   A `t` is missing, never infinite, when its standard error is 0 or missing (for example a group
+   whose columns are all missing in a market, so every contrast is 0).
+6. **Smallest resolvable effect:** `2 × SE_D`, reported with every label.
+
+If `cross_corr` is above 0, the report says so and gives `se_months / se_independent`, how much
+the independence assumption would have understated the error. The label already uses the larger
+error, so a positive correlation changes no rule.
 
 The primary contrast is the group's arm minus `base`, on forward IC. The group's placebo minus
 `base` is its **negative control**. A single shuffle labelled "shown to help" by chance has a
@@ -221,16 +245,23 @@ Origins, windows and data:
   a short window is dropped.
 - **P12.** An origin's panel is built from bars dated before its origin date, so no row of it, label
   included, depends on a bar dated on or after the origin date.
-- **P13.** Nothing dated after `as_of` is read: prices, page views and factor bars.
+- **P13.** Adding, changing or removing any price, page-view or factor row dated after `as_of` in
+  the frames passed to `outside_information` leaves both of its outputs (cells and summary)
+  unchanged.
 
 Statistics and labels:
 
 - **P14.** Seeds are averaged within an origin before any standard error is taken. Per-market
   standard errors are `newey_west_se(contrasts, max_lag=3)`.
-- **P15.** `pooled(means, ses)` returns `(mean(means), sqrt(sum(se²)) / len(ses))`.
+- **P15.** `pooled(contrasts, market_ses)` returns the decision rule's monthly series, `D`,
+  `se_months`, `se_independent`, `SE_D`, `t_D`, `cross_corr` and halves, as defined there.
+  `SE_D` is never below `se_independent`. When every market has one origin in each of the same
+  months and identical contrasts, `se_months` equals each market's own standard error and
+  `cross_corr` is 1.0.
 - **P16.** `label(t, first_half, second_half)` returns exactly the labels of the decision rule.
   `t` of 2.0 with both halves positive is "shown to help". `t` of 2.0 with a half at 0 is "not
-  resolved", as is `t` of 1.99.
+  resolved", as is `t` of 1.99. A `t` or half that is NaN gives "not resolved". A `Contrast` whose
+  `std_error` is 0 has a NaN `t` and is "not resolved".
 - **P17.** When a group's placebo is labelled "shown to help", that group's summary rows are
   computed against the placebo and say so (`against = "placebo"`). Otherwise they are computed
   against `base`. Per-market rows never change a pooled row.
@@ -244,9 +275,12 @@ The command:
 - **P19.** It writes, into `--out`: `inputs/factor_bars.csv`; `cells.csv` (one row per market,
   origin, seed and arm, with origin date, forward IC and holdout IC), written as each market
   finishes; `summary.csv` (one row per scope, group and comparison, with every field of `Contrast`);
-  and `run.log` (as-of, commit, per-market origin dates, seconds).
+  and `run.log` (as-of, commit, per-market origin dates, seconds). The commit is the value of the
+  environment variable `QUANTPULSE_COMMIT`. When it is unset or empty, `run.log` says `commit:
+  unknown` and the run goes on.
 - **P20.** Tests never touch the network or a database. Factor bars come through an injected
-  fetcher, and prices and page views through injected frames.
+  fetcher, and prices and page views through the frames `outside_information` takes (see the
+  Interface's seams).
 
 ## Interface
 
@@ -299,23 +333,65 @@ class Contrast:
     smallest_resolvable: float  # 2 × std_error
     label: str  # "shown to help", "shown to hurt" or "not resolved"
     exploratory: bool  # True for every per-market row
+    n_months: int | None  # pooled rows: months in the pooled series; per-market rows: None
+    se_months: float  # pooled rows only; NaN on per-market rows
+    se_independent: float  # pooled rows only; NaN on per-market rows
+    cross_corr: float  # pooled rows only; NaN on per-market rows or when missing
 
 
-def pooled(means: Sequence[float], ses: Sequence[float]) -> tuple[float, float]: ...
+@dataclass(frozen=True)
+class Pooled:
+    series: pd.Series  # c_m, indexed by month (pd.Period, freq "M"), in date order
+    mean: float  # D
+    se_months: float
+    se_independent: float
+    std_error: float  # SE_D, the larger of the two
+    t: float  # NaN when std_error is 0 or NaN
+    cross_corr: float
+    first_half: float
+    second_half: float
+
+
+# contrasts: one row per market and origin, seeds already averaged:
+# market, origin_date, contrast. market_ses: each market's newey_west_se.
+def pooled(contrasts: pd.DataFrame, market_ses: Mapping[str, float]) -> Pooled: ...
 def label(t: float, first_half: float, second_half: float) -> str: ...
 def fetch_factor_bars(
     start: dt.date, end: dt.date, fetch: Callable[..., pd.DataFrame] = fetch_daily_bars
 ) -> pd.DataFrame: ...
+# bars (load_price_bars, every market, to as_of) and page_views rows, both to as_of
+def load_inputs(engine: Engine, as_of: str) -> tuple[pd.DataFrame, pd.DataFrame]: ...
 def outside_information(
-    engine: Engine,
     as_of: str,
+    bars: pd.DataFrame,  # as load_price_bars returns: ticker, date, exchange, OHLCV
+    page_views: pd.DataFrame,  # as the page_views table: ticker, date, article, views
     factor_bars: pd.DataFrame,
     exchanges: Sequence[str] = tuple(EXCHANGES),
     seeds: tuple[int, ...] = FIXED_SEEDS,
 ) -> tuple[pd.DataFrame, list[Contrast]]: ...  # cells, summary
 ```
 
-The command: `quantpulse outside-info --as-of 2026-12-11 --out <dir>`.
+The command: `quantpulse outside-info --as-of 2026-12-11 --out <dir>`. It is the only caller of
+`load_inputs`, then passes what it read to `outside_information`.
+
+Pooled rows of `Contrast`: `n_origins` and `n_favour` are summed over the seven markets,
+`std_error` is `SE_D`, `t` is `t_D`, `first_half` and `second_half` are the pooled halves, and
+`autocorr` is the lag-1 autocorrelation of the pooled series.
+
+**Seams for the tests.**
+
+- **Data.** Prices and page views reach the study only as `outside_information`'s `bars` and
+  `page_views` frames, and factor bars as `factor_bars`. Nothing in it reads a database or the
+  network, so a test passes synthetic frames. `outside_information` cuts every frame at `as_of`
+  itself (P13); `load_inputs`'s own bounds are not relied on.
+- **Fits.** The module calls `train_final_model` through its own module attribute
+  (`quantpulse.ml.outside_information.train_final_model`), as the pipeline does. A test replaces
+  it with a recorder that notes, per call, the frame's `(ticker, date)` rows and labels, the
+  `feature_cols`, the `params` and `cfg.seed`, and returns a stand-in model and holdout. That is
+  how P10 compares the arms of a cell.
+- **Scores.** Every prediction, forward and holdout, is the returned model's
+  `predict(frame[feature_cols])`, so the stand-in model's `predict` both controls the ICs and
+  records which rows each arm scored.
 
 ## Examples
 
@@ -323,16 +399,21 @@ The command: `quantpulse outside-info --as-of 2026-12-11 --out <dir>`.
   `t − 8` read 100 views each, and `t − 7` to `t − 1` read 200 each. The value is
   `ln(201 / 101) = 0.6882`. Changing the views on `t` to 10,000 leaves it at 0.6882 (P3).
 - **E2, a rename.** The article changes to "Anglo American" on `t − 30`. The rows before then
-  belong to the old article, so the new one has 30 baseline days and no value (P4).
+  belong to the old article, so the new one has 23 baseline days (`t − 30` to `t − 8`) and no
+  value (P4).
 - **E3, an exposure.** 300 rows where the stock's return is exactly `0.001 + 0.8 × market +
   1.5 × usd`, with market and dollar moves drawn independently. `beta_usd` at the last row is 1.5
   to within `1e-9` (P5).
 - **E4, the placebo.** On a date with rows A `(0.1, 0.2)`, B `(0.5, nan)` and C `(0.9, 0.4)`, a
   shuffle gives each row one of the three pairs, each pair used once. Rows of other dates are
   untouched (P8).
-- **E5, pooled.** Seven markets each with mean 0.004 and standard error 0.003 pool to
-  `D = 0.004`, `SE_D = 0.003 / √7 = 0.00113`, `t_D = 3.53`. With both halves above 0 the label is
-  "shown to help", and the smallest resolvable effect is 0.00227 (P15, P16).
+- **E5, pooled.** Seven markets each have mean 0.004 and standard error 0.003, so
+  `se_independent = 0.003 / √7 = 0.00113`.
+  - If the monthly series gives `se_months = 0.0016`, then `SE_D = 0.0016` and `t_D = 2.5`. With
+    both halves above 0 the label is "shown to help", and the smallest resolvable effect is 0.0032.
+  - If every market has one origin in each of the same months and identical contrasts, the pooled
+    series is each market's own, so `se_months = 0.003`, `cross_corr = 1.0` and `t_D = 1.33`:
+    "not resolved". Assuming independence would have reported `t_D = 3.53` (P15, P16).
 - **E6, a failed control.** The attention placebo pools to `t = 2.1` with both halves positive.
   The attention rows are then computed as attention minus its placebo, with `against = "placebo"`
   (P17).
@@ -345,7 +426,9 @@ The command: `quantpulse outside-info --as-of 2026-12-11 --out <dir>`.
 - **Where.** In a throwaway container from the pipeline image, never inside `dagster-daemon`, and
   not while a weekly retrain runs.
 - **The registered run.**
-  `quantpulse outside-info --as-of 2026-12-11 --out ~/quantpulse-experiments/outside-information-asof-2026-12-11`.
+  `quantpulse outside-info --as-of 2026-12-11 --out ~/quantpulse-experiments/outside-information-asof-2026-12-11`,
+  in a pipeline image built from the `main` commit that holds this spec's code, with
+  `QUANTPULSE_COMMIT` set to that commit (P19).
 - **The result** goes in a new finding, `docs/findings/outside-information.md`, in its own pull
   request. It holds the summary, the smallest resolvable effects, the labels, and the outcome this
   spec says follows.
