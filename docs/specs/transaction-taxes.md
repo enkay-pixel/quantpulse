@@ -128,9 +128,10 @@ The books endpoint (`GET /portfolio/books?exchange=X`):
 
 The type of a date:
 
-- **P18.** `build_book`, `run_backtest` and `score_holdout` return identical results (every field,
-  compared exactly) whether the input frames' `date` columns hold `datetime.date` values or pandas
-  `Timestamp`s of the same days. Panels read from Postgres carry the first and tests often build
+- **P18.** `build_book`, `run_backtest` and `score_holdout` return identical results whether the
+  input frames' `date` columns hold `datetime.date` values or pandas `Timestamp`s of the same days:
+  every field compared exactly, except a book's `date`, which keeps its input's type and is
+  compared as the same calendar day. Panels read from Postgres carry the first and tests often build
   the second, and in pandas 2.3 comparing the two either raises or is silently `False`. Under
   both types, an XPAR trade dated 2025-03-31 is taxed at 0.003 and one dated 2025-04-01 at 0.004,
   in a book and in a backtest period that starts on each of those dates.
@@ -259,9 +260,9 @@ After the merge:
 - **Rewriting existing tests, with one exception.** Every new argument defaults to a market with
   no tax, so existing tests keep their results. The exception: `tests/unit/test_shadow.py` stubs
   `pipeline.score_holdout` as `lambda h, w: ...`, which cannot take the market that P16 passes, so
-  four of its tests fail with a `TypeError` once P16 is built. The tester changes that stub to
-  accept the market (for example `lambda h, w, *args, **kwargs: ...`), with its assertions
-  unchanged, in a commit of its own. No other existing test changes. The spec's tests are new files.
+  four of its tests fail with a `TypeError` once P16 is built. That stub is changed to accept the
+  market (for example `lambda h, w, *args, **kwargs: ...`), with its assertions unchanged, before
+  any code is written, in its own commit. No other existing test changes. The spec's tests are new files.
 
 ## Open questions
 
