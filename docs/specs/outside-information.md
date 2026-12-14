@@ -263,8 +263,8 @@ Statistics and labels:
 - **P15.** `pooled(contrasts, market_ses)` returns the decision rule's monthly series, `D`,
   `se_months`, `se_independent`, `SE_D`, `t_D`, `cross_corr` and halves, as defined there.
   `SE_D` is never below `se_independent`. When every market has one origin in each of the same
-  months and identical contrasts, `se_months` equals each market's own standard error and
-  `cross_corr` is 1.0.
+  months and identical contrasts, `se_months` equals each market's own standard error. If those
+  months number at least 12 and the contrasts vary from month to month, `cross_corr` is 1.0.
 - **P16.** `label(t, first_half, second_half)` returns exactly the labels of the decision rule.
   `t` of 2.0 with both halves positive is "shown to help". `t` of 2.0 with a half at 0 is "not
   resolved", as is `t` of 1.99. A `t` or half that is NaN gives "not resolved". A `Contrast` whose
@@ -282,7 +282,8 @@ The command:
   run before any fit: `train_final_model` is not called.
 - **P19.** It writes, into `--out`: `inputs/factor_bars.csv`; `cells.csv` (one row per market,
   origin, seed and arm, with origin date, forward IC and holdout IC), written as each market
-  finishes, so if a later market fails `cells.csv` already holds every finished market's rows;
+  finishes, so if a later market fails `cells.csv` already holds every finished market's rows. A
+  run starts `cells.csv` empty, so a rerun leaves each market, origin, seed and arm in it once;
   `summary.csv` (one row per scope, group and comparison, with every field of `Contrast`); and
   `run.log` (as-of, commit, per-market origin dates, seconds). The commit is the value of the
   environment variable `QUANTPULSE_COMMIT`. When it is unset or empty, `run.log` says `commit:
@@ -437,9 +438,10 @@ Pooled rows of `Contrast`: `n_origins` and `n_favour` are summed over the pooled
   standard error 0.003. So `D = 0.004` and `se_independent = 0.003 / √7 = 0.00113`.
   - If the monthly series gives `se_months = 0.0016`, then `SE_D = 0.0016` and `t_D = 2.5`. With
     both halves above 0 the label is "shown to help", and the smallest resolvable effect is 0.0032.
-  - If every market has one origin in each of the same months and identical contrasts, the pooled
-    series is each market's own, so `se_months = 0.003`, `cross_corr = 1.0` and `t_D = 1.33`:
-    "not resolved". Assuming independence would have reported `t_D = 3.53` (P15, P16).
+  - If every market has one origin in each of the same months (at least 12) and identical
+    contrasts that vary from month to month, the pooled series is each market's own, so
+    `se_months = 0.003`, `cross_corr = 1.0` and `t_D = 1.33`: "not resolved". Assuming
+    independence would have reported `t_D = 3.53` (P15, P16).
 - **E6, a failed control.** The attention placebo pools to `t = 2.1` with both halves positive.
   The attention rows are then computed as attention minus its placebo, with `against = "placebo"`
   (P17).
