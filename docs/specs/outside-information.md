@@ -180,10 +180,10 @@ The primary contrast is the group's arm minus `base`, on forward IC. The group's
 `base` is its **negative control**. A single shuffle labelled "shown to help" by chance has a
 false-alarm rate of about 2.3% per group (one-sided, t 2.0).
 
-- The control is reported in rows of its own (`arm = "placebo"`), always against `base`, beside
-  the group's rows (`arm = "group"`).
+- The control is reported in rows of its own (`role = "placebo"`), always against `base`, beside
+  the group's rows (`role = "group"`).
 - If a group's pooled forward-IC control is **shown to help**, the evaluation is suspect. Every
-  `arm = "group"` row of that group, for every scope and both measures, is then computed on its arm
+  `role = "group"` row of that group, for every scope and both measures, is then computed on its arm
   minus its placebo instead (`against = "placebo"`), and the report says so. The control's own rows
   do not change. Before the finding is written, the run is checked for a defect. No other row
   triggers the switch.
@@ -256,7 +256,8 @@ Origins, windows and data:
   labelled dates on or after its origin date. Consecutive windows share no date, and an origin with
   a short window is dropped. A market whose dates are too few for `rolling_origins` (it raises
   `ValueError`) is a market with no origins: the run goes on without it, and `run.log` names it.
-  Any other error stops the run.
+  Any other error stops the run, including a `ValueError` from a fit or anything after
+  `rolling_origins`.
 - **P12.** An origin's panel is built from bars dated before its origin date, so no row of it, label
   included, depends on a bar dated on or after the origin date.
 - **P13.** Adding, changing or removing any price, page-view or factor row dated after `as_of` in
@@ -276,9 +277,9 @@ Statistics and labels:
   `t` of 2.0 with both halves positive is "shown to help". `t` of 2.0 with a half at 0 is "not
   resolved", as is `t` of 1.99. A `t` or half that is NaN gives "not resolved". A `Contrast` whose
   `std_error` is 0 has a NaN `t` and is "not resolved".
-- **P17.** The summary has one row per scope, group, arm (`"group"` or `"placebo"`) and measure.
-  When a group's pooled forward-IC `arm = "placebo"` row is labelled "shown to help", every
-  `arm = "group"` row of that group (every scope, both measures) is computed against the placebo
+- **P17.** The summary has one row per scope, group, role (`"group"` or `"placebo"`) and measure.
+  When a group's pooled forward-IC `role = "placebo"` row is labelled "shown to help", every
+  `role = "group"` row of that group (every scope, both measures) is computed against the placebo
   and says so (`against = "placebo"`). Otherwise they are computed against `base`. `arm =
   "placebo"` rows are always against `base`. No other row triggers the switch, and per-market rows
   never change a pooled row.
@@ -288,13 +289,15 @@ The command:
 - **P18.** `quantpulse outside-info` requires `--as-of` and `--out`. It refuses to run when `--out`
   already holds a `summary.csv`, so a finished run is never silently overwritten. It reuses
   `inputs/factor_bars.csv` in `--out` when present, rather than fetching again: the fetcher is not
-  called. A factor series that comes back empty makes `fetch_factor_bars` raise, which stops the
-  run before any fit: `train_final_model` is not called.
+  called. A run that reuses that file gives the same `cells.csv` and `summary.csv` as the run that
+  wrote it (its dates are read back as `datetime.date`, as the fetch returns them). A factor
+  series that comes back empty makes `fetch_factor_bars` raise, which stops the run before any
+  fit: `train_final_model` is not called.
 - **P19.** It writes, into `--out`: `inputs/factor_bars.csv`; `cells.csv` (one row per market,
   origin, seed and arm, with origin date, forward IC and holdout IC), written as each market
   finishes, so if a later market fails `cells.csv` already holds every finished market's rows. A
   run starts `cells.csv` empty, so a rerun leaves each market, origin, seed and arm in it once;
-  `summary.csv` (one row per scope, group, arm and measure, with every field of `Contrast`); and
+  `summary.csv` (one row per scope, group, role and measure, with every field of `Contrast`); and
   `run.log` (as-of, commit, per-market origin dates, seconds). The commit is the value of the
   environment variable `QUANTPULSE_COMMIT`. When it is unset or empty, `run.log` says `commit:
   unknown` and the run goes on.
@@ -344,8 +347,8 @@ REGISTERED_AS_OF = "2026-12-11"
 class Contrast:
     scope: str  # "pooled" or a market code
     group: str  # "attention" or "exposures"
-    arm: str  # "group": the group's arm; "placebo": its placebo, the negative control
-    against: str  # "base" or "placebo"; always "base" when arm is "placebo"
+    role: str  # "group": the group's arm; "placebo": its placebo arm, the negative control
+    against: str  # "base" or "placebo"; always "base" when role is "placebo"
     measure: str  # "forward_ic" or "holdout_ic"
     mean: float
     std_error: float
@@ -458,8 +461,8 @@ Pooled rows of `Contrast`: `n_origins` and `n_favour` are summed over the pooled
     contrasts that vary from month to month, the pooled series is each market's own, so
     `se_months = 0.003`, `cross_corr = 1.0` and `t_D = 1.33`: "not resolved". Assuming
     independence would have reported `t_D = 3.53` (P15, P16).
-- **E6, a failed control.** The attention placebo's pooled forward-IC row (`arm = "placebo"`)
-  has `t = 2.1` with both halves positive. Every `arm = "group"` attention row, per market and
+- **E6, a failed control.** The attention placebo's pooled forward-IC row (`role = "placebo"`)
+  has `t = 2.1` with both halves positive. Every `role = "group"` attention row, per market and
   pooled, forward and holdout, is then computed as attention minus its placebo, with
   `against = "placebo"`. The placebo's own rows stay against `base` (P17).
 
