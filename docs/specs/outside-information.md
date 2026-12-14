@@ -280,7 +280,7 @@ Statistics and labels:
 - **P17.** The summary has one row per scope, group, role (`"group"` or `"placebo"`) and measure.
   When a group's pooled forward-IC `role = "placebo"` row is labelled "shown to help", every
   `role = "group"` row of that group (every scope, both measures) is computed against the placebo
-  and says so (`against = "placebo"`). Otherwise they are computed against `base`. `arm =
+  and says so (`against = "placebo"`). Otherwise they are computed against `base`. `role =
   "placebo"` rows are always against `base`. No other row triggers the switch, and per-market rows
   never change a pooled row.
 
