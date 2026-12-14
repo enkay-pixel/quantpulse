@@ -138,7 +138,8 @@ and LightGBM handles it as missing.
 For each group, and against each comparison arm:
 
 1. **Per market:** the contrast per origin; its mean; a Newey–West standard error with lag 3
-   (`metrics.newey_west_se`); `t = mean / se`. A market with no origins has a missing mean, error
+   (`metrics.newey_west_se`); `t = mean / se`. Its halves are the mean contrast over its first
+   `n // 2` origins by date and over the rest. A market with no origins has a missing mean, error
    and `t`, is "not resolved", and is left out of everything pooled below. The **pooled markets**
    are the markets passed that have at least one origin: all seven in the registered run, `k` of
    them in general.
@@ -179,9 +180,13 @@ The primary contrast is the group's arm minus `base`, on forward IC. The group's
 `base` is its **negative control**. A single shuffle labelled "shown to help" by chance has a
 false-alarm rate of about 2.3% per group (one-sided, t 2.0).
 
-- If a group's placebo is **shown to help**, the evaluation is suspect. The run is checked for a
-  defect, and if none is found, that group's label is computed on its arm minus its placebo
-  instead, and the report says so.
+- The control is reported in rows of its own (`arm = "placebo"`), always against `base`, beside
+  the group's rows (`arm = "group"`).
+- If a group's pooled forward-IC control is **shown to help**, the evaluation is suspect. Every
+  `arm = "group"` row of that group, for every scope and both measures, is then computed on its arm
+  minus its placebo instead (`against = "placebo"`), and the report says so. The control's own rows
+  do not change. Before the finding is written, the run is checked for a defect. No other row
+  triggers the switch.
 - Per-market labels are reported for every group and are **exploratory**. Fourteen tests at t 2.0
   expect about 0.3 false "helps", so they never change a group's label.
 - Holdout IC contrasts are reported beside forward IC and never decide anything. They show what the
@@ -249,7 +254,9 @@ Origins, windows and data:
 - **P11.** Origins are `rolling_origins(len(dates), cfg, 21, n)` with `n` at least the number of
   dates, over the market's labelled dates cut at `as_of`. Each forward window is the first 21
   labelled dates on or after its origin date. Consecutive windows share no date, and an origin with
-  a short window is dropped.
+  a short window is dropped. A market whose dates are too few for `rolling_origins` (it raises
+  `ValueError`) is a market with no origins: the run goes on without it, and `run.log` names it.
+  Any other error stops the run.
 - **P12.** An origin's panel is built from bars dated before its origin date, so no row of it, label
   included, depends on a bar dated on or after the origin date.
 - **P13.** Adding, changing or removing any price, page-view or factor row dated after `as_of` in
@@ -269,9 +276,12 @@ Statistics and labels:
   `t` of 2.0 with both halves positive is "shown to help". `t` of 2.0 with a half at 0 is "not
   resolved", as is `t` of 1.99. A `t` or half that is NaN gives "not resolved". A `Contrast` whose
   `std_error` is 0 has a NaN `t` and is "not resolved".
-- **P17.** When a group's placebo is labelled "shown to help", that group's summary rows are
-  computed against the placebo and say so (`against = "placebo"`). Otherwise they are computed
-  against `base`. Per-market rows never change a pooled row.
+- **P17.** The summary has one row per scope, group, arm (`"group"` or `"placebo"`) and measure.
+  When a group's pooled forward-IC `arm = "placebo"` row is labelled "shown to help", every
+  `arm = "group"` row of that group (every scope, both measures) is computed against the placebo
+  and says so (`against = "placebo"`). Otherwise they are computed against `base`. `arm =
+  "placebo"` rows are always against `base`. No other row triggers the switch, and per-market rows
+  never change a pooled row.
 
 The command:
 
@@ -284,7 +294,7 @@ The command:
   origin, seed and arm, with origin date, forward IC and holdout IC), written as each market
   finishes, so if a later market fails `cells.csv` already holds every finished market's rows. A
   run starts `cells.csv` empty, so a rerun leaves each market, origin, seed and arm in it once;
-  `summary.csv` (one row per scope, group and comparison, with every field of `Contrast`); and
+  `summary.csv` (one row per scope, group, arm and measure, with every field of `Contrast`); and
   `run.log` (as-of, commit, per-market origin dates, seconds). The commit is the value of the
   environment variable `QUANTPULSE_COMMIT`. When it is unset or empty, `run.log` says `commit:
   unknown` and the run goes on.
@@ -307,7 +317,12 @@ FACTOR_TICKERS: dict[str, str]  # {"oil": "BNO", "gold": "GLD", "rates": "^TNX"}
 LEVEL_FACTORS: frozenset[str]  # {"^TNX"}: changes, not log returns
 
 
+# keys: columns ticker and date (datetime.date), one row per value wanted. The result has keys'
+# index, one value per row, NaN where there is none.
 def attention_log_ratio(page_views: pd.DataFrame, keys: pd.DataFrame) -> pd.Series: ...
+# factor_bars: fetch_factor_bars' output, in fetch_daily_bars' long shape (ticker = the Yahoo
+# ticker, date, close; other columns allowed), one frame for every market. factors: factor name
+# -> Yahoo ticker, e.g. {"usd": USD_TICKERS[code], **FACTOR_TICKERS}.
 def factor_exposures(
     bars: pd.DataFrame, benchmark: str, factor_bars: pd.DataFrame, factors: dict[str, str]
 ) -> pd.DataFrame: ...  # ticker, date, beta_usd, beta_oil, beta_gold, beta_rates
@@ -329,7 +344,8 @@ REGISTERED_AS_OF = "2026-12-11"
 class Contrast:
     scope: str  # "pooled" or a market code
     group: str  # "attention" or "exposures"
-    against: str  # "base" or "placebo"
+    arm: str  # "group": the group's arm; "placebo": its placebo, the negative control
+    against: str  # "base" or "placebo"; always "base" when arm is "placebo"
     measure: str  # "forward_ic" or "holdout_ic"
     mean: float
     std_error: float
@@ -442,9 +458,10 @@ Pooled rows of `Contrast`: `n_origins` and `n_favour` are summed over the pooled
     contrasts that vary from month to month, the pooled series is each market's own, so
     `se_months = 0.003`, `cross_corr = 1.0` and `t_D = 1.33`: "not resolved". Assuming
     independence would have reported `t_D = 3.53` (P15, P16).
-- **E6, a failed control.** The attention placebo pools to `t = 2.1` with both halves positive.
-  The attention rows are then computed as attention minus its placebo, with `against = "placebo"`
-  (P17).
+- **E6, a failed control.** The attention placebo's pooled forward-IC row (`arm = "placebo"`)
+  has `t = 2.1` with both halves positive. Every `arm = "group"` attention row, per market and
+  pooled, forward and holdout, is then computed as attention minus its placebo, with
+  `against = "placebo"`. The placebo's own rows stay against `base` (P17).
 
 ## Running it
 
