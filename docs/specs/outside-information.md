@@ -138,7 +138,10 @@ and LightGBM handles it as missing.
 For each group, and against each comparison arm:
 
 1. **Per market:** the contrast per origin; its mean; a Newey–West standard error with lag 3
-   (`metrics.newey_west_se`); `t = mean / se`.
+   (`metrics.newey_west_se`); `t = mean / se`. A market with no origins has a missing mean, error
+   and `t`, is "not resolved", and is left out of everything pooled below. The **pooled markets**
+   are the markets passed that have at least one origin: all seven in the registered run, `k` of
+   them in general.
 2. **Monthly series:** each origin is placed in the calendar month of its origin date. For each
    month, a market's value is the mean of its contrasts at origins in that month, and the month's
    **pooled value** `c_m` is the mean of those values over the markets with an origin in it. The
@@ -146,13 +149,17 @@ For each group, and against each comparison arm:
 3. **Pooled:** `D` is the mean of the pooled series.
    - `se_months` is `newey_west_se` of the pooled series with lag 3. It measures the error from the
      data, so markets that move together widen it.
-   - `se_independent` is `sqrt(sum of the seven per-market squared standard errors) / 7`, the
-     error if the markets were independent.
+   - `se_independent` is `sqrt(sum of the k per-market squared standard errors) / k`, the error if
+     the markets were independent.
    - `SE_D` is the larger of the two, and `t_D = D / SE_D`. Taking the larger keeps a negative
-     correlation between markets, which nothing here predicts, from narrowing the error.
-   - `cross_corr` is reported beside them: the mean, over the 21 pairs of markets, of the Pearson
-     correlation of the two markets' monthly values over the months both have. A pair sharing fewer
-     than 12 months is left out, and with no pair left it is missing.
+     correlation between markets, which nothing here predicts, from narrowing the error. When
+     either is missing, `SE_D` is missing, so `t_D` is missing and the label is "not resolved".
+   - `cross_corr` is reported beside them: the mean, over every pair of pooled markets (21 in the
+     run), of the Pearson correlation of the two markets' monthly values over the months both have.
+     A pair is left out when it shares fewer than 12 months or when either market's values are
+     constant over those months. With no pair left, it is missing.
+   - With no pooled market, the pooled series is empty and `D`, both errors, `t_D` and the halves
+     are missing: "not resolved".
 4. **Halves:** `D` over the pooled series' first half of months (the first `n // 2`) and over the
    rest.
 5. **Label:**
@@ -270,17 +277,18 @@ The command:
 
 - **P18.** `quantpulse outside-info` requires `--as-of` and `--out`. It refuses to run when `--out`
   already holds a `summary.csv`, so a finished run is never silently overwritten. It reuses
-  `inputs/factor_bars.csv` in `--out` when present, rather than fetching again. A factor series
-  that comes back empty stops the run before any fit.
+  `inputs/factor_bars.csv` in `--out` when present, rather than fetching again: the fetcher is not
+  called. A factor series that comes back empty makes `fetch_factor_bars` raise, which stops the
+  run before any fit: `train_final_model` is not called.
 - **P19.** It writes, into `--out`: `inputs/factor_bars.csv`; `cells.csv` (one row per market,
   origin, seed and arm, with origin date, forward IC and holdout IC), written as each market
-  finishes; `summary.csv` (one row per scope, group and comparison, with every field of `Contrast`);
-  and `run.log` (as-of, commit, per-market origin dates, seconds). The commit is the value of the
+  finishes, so if a later market fails `cells.csv` already holds every finished market's rows;
+  `summary.csv` (one row per scope, group and comparison, with every field of `Contrast`); and
+  `run.log` (as-of, commit, per-market origin dates, seconds). The commit is the value of the
   environment variable `QUANTPULSE_COMMIT`. When it is unset or empty, `run.log` says `commit:
   unknown` and the run goes on.
-- **P20.** Tests never touch the network or a database. Factor bars come through an injected
-  fetcher, and prices and page views through the frames `outside_information` takes (see the
-  Interface's seams).
+- **P20.** Tests never touch the network or a database. Factor bars, prices and page views come
+  through the seams the Interface names.
 
 ## Interface
 
@@ -356,11 +364,20 @@ class Pooled:
 # market, origin_date, contrast. market_ses: each market's newey_west_se.
 def pooled(contrasts: pd.DataFrame, market_ses: Mapping[str, float]) -> Pooled: ...
 def label(t: float, first_half: float, second_half: float) -> str: ...
+
+
+class EmptyFactorSeries(ValueError): ...
+
+
+# fetch=None means this module's fetch_daily_bars, looked up when called.
+# Raises EmptyFactorSeries, naming the ticker, when any series comes back empty.
 def fetch_factor_bars(
-    start: dt.date, end: dt.date, fetch: Callable[..., pd.DataFrame] = fetch_daily_bars
+    start: dt.date, end: dt.date, fetch: Callable[..., pd.DataFrame] | None = None
 ) -> pd.DataFrame: ...
 # bars (load_price_bars, every market, to as_of) and page_views rows, both to as_of
 def load_inputs(engine: Engine, as_of: str) -> tuple[pd.DataFrame, pd.DataFrame]: ...
+# on_market(code, cells) is called once per market, with that market's cells, as soon as the
+# market is finished and before the next one starts.
 def outside_information(
     as_of: str,
     bars: pd.DataFrame,  # as load_price_bars returns: ticker, date, exchange, OHLCV
@@ -368,13 +385,17 @@ def outside_information(
     factor_bars: pd.DataFrame,
     exchanges: Sequence[str] = tuple(EXCHANGES),
     seeds: tuple[int, ...] = FIXED_SEEDS,
+    on_market: Callable[[str, pd.DataFrame], None] | None = None,
 ) -> tuple[pd.DataFrame, list[Contrast]]: ...  # cells, summary
 ```
 
-The command: `quantpulse outside-info --as-of 2026-12-11 --out <dir>`. It is the only caller of
-`load_inputs`, then passes what it read to `outside_information`.
+The command: `quantpulse outside-info --as-of 2026-12-11 --out <dir>`. It imports
+`quantpulse.ml.outside_information` inside the command, as the other study commands do, and calls
+that module's `get_engine`, `load_inputs`, `fetch_factor_bars` and `outside_information` through it
+when it runs. It is the only caller of `load_inputs`, and it appends each market's cells to
+`cells.csv` from `on_market`.
 
-Pooled rows of `Contrast`: `n_origins` and `n_favour` are summed over the seven markets,
+Pooled rows of `Contrast`: `n_origins` and `n_favour` are summed over the pooled markets,
 `std_error` is `SE_D`, `t` is `t_D`, `first_half` and `second_half` are the pooled halves, and
 `autocorr` is the lag-1 autocorrelation of the pooled series.
 
@@ -384,6 +405,11 @@ Pooled rows of `Contrast`: `n_origins` and `n_favour` are summed over the seven 
   `page_views` frames, and factor bars as `factor_bars`. Nothing in it reads a database or the
   network, so a test passes synthetic frames. `outside_information` cuts every frame at `as_of`
   itself (P13); `load_inputs`'s own bounds are not relied on.
+- **The command.** A test of `quantpulse outside-info` replaces the module's `get_engine` and
+  `load_inputs` with stubs that return synthetic frames, and either its `fetch_daily_bars` (which
+  `fetch_factor_bars` looks up when called) or its `fetch_factor_bars` with a recorder. With the
+  fits recorder below, that shows whether the fetcher ran, that no fit ran (P18), and what
+  `cells.csv` holds when a later market's fit raises (P19).
 - **Fits.** The module calls `train_final_model` through its own module attribute
   (`quantpulse.ml.outside_information.train_final_model`), as the pipeline does. A test replaces
   it with a recorder that notes, per call, the frame's `(ticker, date)` rows and labels, the
@@ -407,8 +433,8 @@ Pooled rows of `Contrast`: `n_origins` and `n_favour` are summed over the seven 
 - **E4, the placebo.** On a date with rows A `(0.1, 0.2)`, B `(0.5, nan)` and C `(0.9, 0.4)`, a
   shuffle gives each row one of the three pairs, each pair used once. Rows of other dates are
   untouched (P8).
-- **E5, pooled.** Seven markets each have mean 0.004 and standard error 0.003, so
-  `se_independent = 0.003 / √7 = 0.00113`.
+- **E5, pooled.** Seven markets each have one origin in each of the same months, mean 0.004 and
+  standard error 0.003. So `D = 0.004` and `se_independent = 0.003 / √7 = 0.00113`.
   - If the monthly series gives `se_months = 0.0016`, then `SE_D = 0.0016` and `t_D = 2.5`. With
     both halves above 0 the label is "shown to help", and the smallest resolvable effect is 0.0032.
   - If every market has one origin in each of the same months and identical contrasts, the pooled
