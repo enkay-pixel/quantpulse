@@ -17,11 +17,12 @@ sources and the measured effect on the books. Also the comment in `pipeline.trai
 (`data/calendar.Exchange`) holds each market's calendar, timezone, close hour, currency, benchmark,
 `has_options`, and quantile width". Finally, four decisions by the user, 2026-12-14:
 
-1. A market's rate applies to every ticker it trades. That includes the stocks registered abroad
-   (four in London, four in Paris) and each market's benchmark ETF, which the UK and South African
-   taxes exempt. This is a slight overstatement, chosen over a per-company list.
-   The user was asked about the stocks. Extending the rule to the ETF follows from the same choice
-   of simplicity: only the database knows which tickers are ETFs, and the gate scores without one.
+1. A market's rate applies to every stock it trades, including the stocks registered abroad (four
+   in London, four in Paris). This is a slight overstatement, chosen over a per-company list.
+   Whether the same rate also applies to each market's benchmark ETF, which the books trade like any
+   other ticker and which the UK and South African taxes exempt, is not yet the user's decision
+   (see Open questions). The spec is written as if it does, because only the database knows which
+   tickers are ETFs and the gate scores without one.
 2. Zurich pays the Swiss transfer stamp duty, which assumes a Swiss broker.
 3. The gate's backtest uses the same taxes as the paper books.
 4. This merges only after the 2026-12-19 retrain has been read (see "When this merges").
@@ -62,7 +63,8 @@ Rates:
 
 - **P1.** For every market in `EXCHANGES` and every date from 2018-01-01 on, `tax_rates(code, on)`
   returns exactly the table's pair (compared with `==` to the literals above). XPAR returns
-  `(0.003, 0.0)` on 2025-03-31 and `(0.004, 0.0)` on 2025-04-01.
+  `(0.003, 0.0)` on 2025-03-31 and `(0.004, 0.0)` on 2025-04-01. `on` may be a `datetime.date` or
+  a pandas `Timestamp` at midnight, and the two give the same pair for the same day.
 - **P2.** No rate in any market's schedule is negative or as large as 0.01. This guards against
   writing 0.5 where 0.5% is meant.
 - **P3.** `Exchange` cannot be constructed without stating its tax schedule (no default), so a
@@ -119,8 +121,19 @@ The books endpoint (`GET /portfolio/books?exchange=X`):
 - **P17.** For each book, `annualized_cost_drag` is 252 times the mean, over the book's stored days,
   of `cost_per_turnover × turnover` plus the day's tax. The day's tax is computed from the stored
   `turnover` and `net_exposure` as in P10. `annualized_gross_return` is the annualized return of
-  each day's `daily_return` plus that day's flat charge, tax and borrow, so it is still the return
-  before every friction the book charged.
+  each day's `daily_return` plus that day's flat charge, tax and the borrow that `build_book`
+  charged it, so it is the return before every friction the book paid. A book with no short leg
+  paid no borrow, so none is added back to it: today the endpoint adds
+  `borrow_rate × side_weight / 252` to every book, long-only included (see Open questions).
+
+The type of a date:
+
+- **P18.** `build_book`, `run_backtest` and `score_holdout` return identical results (every field,
+  compared exactly) whether the input frames' `date` columns hold `datetime.date` values or pandas
+  `Timestamp`s of the same days. Panels read from Postgres carry the first and tests often build
+  the second, and in pandas 2.3 comparing the two either raises or is silently `False`. Under
+  both types, an XPAR trade dated 2025-03-31 is taxed at 0.003 and one dated 2025-04-01 at 0.004,
+  in a book and in a backtest period that starts on each of those dates.
 
 ## Interface
 
@@ -195,6 +208,8 @@ Book days (P10):
 - **`configs/glossary.yaml`**: `annualized_cost_drag` means "How much return trading costs and
   transaction taxes take away per year". Regenerate `docs/glossary.md` and
   `web/src/lib/glossary.json` with `scripts/export_glossary.py`.
+- **`web/src/components/BookComparisonCard.tsx`**: the verdict that says the cost drag is spent
+  "in commissions and slippage" (line 22 on 2026-12-14) names taxes too, as the glossary entry does.
 - **`docs/findings/trading-costs.md`**: the status line says the taxes are built, with the PR
   number.
 
@@ -211,6 +226,13 @@ After the merge:
 - The 2026-12-26 retrain is the first the gate judges with taxes.
 - No champion changes before then.
 - The shadow verdict reads holdout IC only, which P14 leaves unchanged.
+- The stored `holdout_sharpe`, `holdout_max_drawdown` and `holdout_annual_return` of each model
+  run, shown in the model history, include taxes in London, Johannesburg, Paris and Zurich from
+  the 2026-12-26 retrain on, and earlier runs' do not. A step in that history at that date is the
+  change of cost, not a change in the model.
+- With P17 as written, the endpoint's `annualized_gross_return` for every long-only book drops by
+  about 0.5% a year, the borrow it never paid. In New York, Frankfurt and Amsterdam this is the
+  only figure the merge changes.
 
 ## Out of scope
 
@@ -234,9 +256,23 @@ After the merge:
 - **Execution itself:** closing-auction fills, next-day trading, and market impact.
 - **Re-deciding past promotions, and training.** Nothing a past retrain trained on changes:
   features, labels, tuning and IC are untouched.
-- **Rewriting existing tests.** None needs changing, since every new argument defaults to a market
-  with no tax. The spec's tests are new files.
+- **Rewriting existing tests, with one exception.** Every new argument defaults to a market with
+  no tax, so existing tests keep their results. The exception: `tests/unit/test_shadow.py` stubs
+  `pipeline.score_holdout` as `lambda h, w: ...`, which cannot take the market that P16 passes, so
+  four of its tests fail with a `TypeError` once P16 is built. The tester changes that stub to
+  accept the market (for example `lambda h, w, *args, **kwargs: ...`), with its assertions
+  unchanged, in a commit of its own. No other existing test changes. The spec's tests are new files.
 
 ## Open questions
 
-None.
+Both are the user's to decide. The spec is written to the recommended answer, so only the named
+lines change if the user decides otherwise.
+
+1. **Is each market's benchmark ETF taxed too?** The UK and South Africa exempt ETFs.
+   Recommendation: yes, the same rate on every ticker. It is one ticker per market, it keeps
+   the rule the user chose for the stocks, and the gate has no way to tell an ETF from a stock.
+   If not: decision 1, the Terms and P5, P10 and P13 gain an ETF exemption, and the Interface a way
+   to know which tickers are ETFs.
+2. **Is P17's borrow added back only where the book paid it?** Recommendation: yes, so a long-only
+   book's gross return stops including about 0.5% a year it never earned. If not: P17 keeps adding
+   `borrow_rate × side_weight / 252` to every book, and the last line of "When this merges" goes.
