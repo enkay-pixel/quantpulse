@@ -81,12 +81,20 @@ Read on official pages, 2026-12-14:
 
 New York, Frankfurt and Amsterdam have no such tax. The US SEC fee on sales is about 0.003%.
 
-ETFs are exempt from the UK and South African taxes, by
-[HMRC's manual](https://www.gov.uk/hmrc-internal-manuals/stamp-taxes-shares-manual/stsm101065)
-and a [JSE notice](https://clientportal.jse.co.za/Content/JSEHotlinesItems/JSE%20Service%20Hotline%202115%20BDA%20Tax%20Free%20Savings%20and%20Investment%20Account%20(TFSA).pdf).
+The UK exempts ETFs
+([HMRC's manual](https://www.gov.uk/hmrc-internal-manuals/stamp-taxes-shares-manual/stsm101065)).
+South Africa's tax covers shares in a company and members' interests in a close corporation
+([SARS](https://www.sars.gov.za/faq/faq-what-constitutes-a-security-for-the-purpose-of-securities-transfer-tax/)),
+and a unit in an ETF run as a collective investment scheme is neither. A
+[JSE notice](https://clientportal.jse.co.za/Content/JSEHotlinesItems/JSE%20Service%20Hotline%202115%20BDA%20Tax%20Free%20Savings%20and%20Investment%20Account%20(TFSA).pdf)
+lists ETFs as exempt.
+
+These taxes fall on the trade: the market's country charges them whoever the buyer is. Taxes on
+the investor's own gains, income and dividends depend on where the investor lives and the kind of
+account, and nothing here counts them.
 
 Charged on the books' own trades, 2018 to 2026, at each market's rate on every ticker (annual
-figures are arithmetic):
+figures are arithmetic; "after taxes" means after these transaction taxes only):
 
 | Book | Units traded a year | Paper return a year | Taxes a year | After taxes |
 |---|---|---|---|---|

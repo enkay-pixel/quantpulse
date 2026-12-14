@@ -214,6 +214,9 @@ After the merge:
 
 ## Out of scope
 
+- **Taxes on the investor's own gains, income and dividends**, such as capital gains tax. They
+  depend on where the investor lives and the kind of account, not on the market traded. The taxes
+  here fall on every buyer alike.
 - **Per-company and per-fund exemptions** (decision 1). This includes Spain's own tax on IAG, which
   London lists.
 - **The flat costs themselves** (`COST_PER_TURNOVER`, `transaction_cost`, `slippage`). The finding
