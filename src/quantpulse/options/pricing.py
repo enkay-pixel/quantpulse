@@ -13,7 +13,7 @@ from scipy.stats import norm
 
 OptionType = Literal["call", "put"]
 
-# Trading-day count used to annualize time-to-expiry from calendar days.
+# Calendar-day count used to annualize time-to-expiry from calendar days.
 DAYS_PER_YEAR = 365.0
 
 
@@ -76,5 +76,5 @@ def black_scholes(
 
 
 def years_to_expiry(days: int) -> float:
-    """Calendar days to expiry as a year fraction (floored just above zero)."""
+    """Calendar days to expiry as a year fraction (floored at zero)."""
     return max(days, 0) / DAYS_PER_YEAR
