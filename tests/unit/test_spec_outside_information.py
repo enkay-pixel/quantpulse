@@ -831,6 +831,45 @@ def test_p7_zero_variance_regressor_gives_missing_not_an_error() -> None:
         assert math.isnan(beta(out, "S", last, name)), name
 
 
+def gold_inputs(ratio: float, from_row: int, before: str) -> tuple[pd.DataFrame, pd.DataFrame, Any]:
+    """`exposure_inputs` with GLD's closes multiplied by `ratio` each session from `from_row` on,
+    starting from a power of two. Before that, GLD has random-walk closes (`before="walk"`) or no
+    bars at all (`before="none"`)."""
+    bars, factor_bars = exposure_inputs(n=300, seed=6)
+    rows = factor_bars.index[factor_bars["ticker"] == "GLD"]
+    closes = factor_bars.loc[rows, "close"].to_numpy().copy()
+    k = np.arange(len(closes) - from_row, dtype=float)
+    closes[from_row:] = 2.0 ** round(math.log2(closes[from_row])) * ratio**k
+    factor_bars.loc[rows, "close"] = closes
+    if before == "none":
+        factor_bars = factor_bars.drop(rows[:from_row]).reset_index(drop=True)
+    return bars, factor_bars, max(bars["date"])
+
+
+@pytest.mark.parametrize(
+    ("ratio", "from_row", "before"),
+    [
+        (2.0, 0, "walk"),  # constant over the whole series
+        (0.5, 40, "walk"),  # constant over the last window only, below the earlier moves
+        (2.0, 40, "walk"),  # constant over the last window only, above the earlier moves
+        (2.0, 70, "none"),  # the last window also holds incomplete pairs (no GLD close yet)
+    ],
+)
+def test_p7_constant_nonzero_factor_moves_give_a_missing_exposure(
+    ratio: float, from_row: int, before: str
+) -> None:
+    """P7: "collinear regressors give a missing value, never an error"; collinear includes
+    "either has zero variance over its complete pairs". Closes that double (or halve) every
+    session make every five-row log return exactly +-ln 32, so gold's moves have zero variance
+    over the last row's window while not being zero. Unlike flat closes (0/0 above), their mean
+    is not exactly ln 32 in floating point, so only the zero-variance rule makes gold missing. The
+    other factors' fits are untouched."""
+    bars, factor_bars, last = gold_inputs(ratio, from_row, before)
+    out = exposures(bars, factor_bars)
+    assert math.isnan(beta(out, "S", last, "gold"))
+    assert abs(beta(out, "S", last, "usd") - 1.5) <= 1e-9
+
+
 @pytest.mark.parametrize(
     ("noise", "sign", "collinear"),
     [(0.03, 1.0, True), (0.03, -1.0, True), (0.06, 1.0, False), (0.06, -1.0, False)],

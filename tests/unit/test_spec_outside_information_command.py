@@ -394,6 +394,29 @@ def test_p19_cells_csv_holds_every_cell(tmp_path_factory: pytest.TempPathFactory
     assert_cells_hold(pd.read_csv(first.out / "cells.csv"), want_cells(), "P19")
 
 
+def test_p19_cells_hold_when_the_fetch_serves_only_the_window_asked_for(
+    tmp_path: pathlib.Path,
+) -> None:
+    """P19: "`cells.csv` (one row per market, origin, seed and arm, with origin date, forward IC
+    and holdout IC)", with P7: "A factor value is its last close dated on or before the date it is
+    needed for." The other command tests' fetch returns every factor bar whatever window it is
+    asked for. A real fetch serves only `[start, end]`, so here the cells hold only when the
+    command asks for a window that reaches every close the rules need."""
+    full = world().factor_bars
+    days = pd.Series(as_dates(full["date"]))
+    with command_seams() as seams:
+
+        def windowed(start: Any, end: Any, *args: Any, **kwargs: Any) -> pd.DataFrame:
+            seams.fetches.append((start, end))
+            keep = ((days >= start) & (days <= end)).to_numpy()
+            return full[keep].reset_index(drop=True)
+
+        with mock.patch.object(study(), "fetch_factor_bars", windowed):
+            command(tmp_path / "out")
+    assert len(seams.fetches) == 1, seams.fetches
+    assert_cells_hold(pd.read_csv(tmp_path / "out" / "cells.csv"), want_cells(), "P19")
+
+
 def csv_matches(actual: Any, expected: Any) -> bool:
     """A value read back from summary.csv against the rule's (None and NaN are written empty)."""
     missing = actual is None or (isinstance(actual, float) and math.isnan(actual)) or actual == ""
