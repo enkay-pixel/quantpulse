@@ -95,7 +95,11 @@ Paper books (`build_book`):
   at `X`'s rates on that date. `Δnet` is the day's `net_exposure` minus the previous day's, with 0
   before the first day. `equity` compounds those returns from 1.0.
 - **P11.** A day on which the book trades nothing (`turnover == 0`, such as a held day in the
-  horizon book) pays no tax: its return equals the XNYS book's.
+  horizon book) pays no tax: its return equals the XNYS book's. In every market, XNYS included,
+  that day's `daily_return` is the sum over held tickers of weight × the ticker's next-day
+  close-to-close return (a ticker with no such return adds nothing), minus
+  `borrow_rate × side_weight / 252` when the book has a short leg, to within 1e-12. This is what
+  `build_book` does today, so no new charge reaches a held day in any market.
 - **P12.** Taxes never change `turnover`, so the flat charge stays `cost_per_turnover × turnover`.
 
 The backtest (`run_backtest`) and the gate's scoring (`score_holdout`):
