@@ -10,6 +10,7 @@ from __future__ import annotations
 import dataclasses
 import datetime as dt
 import math
+import statistics
 
 import pandas as pd
 import pytest
@@ -109,6 +110,23 @@ UNKNOWN_ERROR = (
     frame([(m, d, 1 / 1024) for m in ("XNYS", "XETR") for d in months(3)]),
     {"XNYS": NAN, "XETR": 1 / 1024},
 )
+# Two markets that vary and one that is constant, over the same 14 months: of the three pairs
+# that share 12 or more months, only the two varying markets' pair counts towards cross_corr.
+VARYING = {
+    "XNYS": [3, -1, 4, 1, -5, 9, -2, 6, -5, 3, 5, -8, 9, -7],
+    "XJSE": [2, 7, -1, 8, -2, 8, 1, -8, 2, 8, -4, 5, 9, 0],
+}
+ONE_CONSTANT = (
+    frame(
+        [
+            (m, d, v / 1024)
+            for m, values in VARYING.items()
+            for d, v in zip(months(14), values, strict=True)
+        ]
+        + [("XLON", d, 5 / 1024) for d in months(14)]
+    ),
+    {"XNYS": 3 / 1024, "XJSE": 1 / 1024, "XLON": 1 / 64},
+)
 
 
 @settings(max_examples=150)
@@ -118,6 +136,7 @@ UNKNOWN_ERROR = (
 @example(ALL_ZERO)
 @example(TWO_IN_A_MONTH)
 @example(UNKNOWN_ERROR)
+@example(ONE_CONSTANT)
 def test_p15_pooled_follows_the_decision_rule(case: tuple[pd.DataFrame, dict[str, float]]) -> None:
     """P15: "`pooled(contrasts, market_ses)` returns the decision rule's monthly series, `D`,
     `se_months`, `se_independent`, `SE_D`, `t_D`, `cross_corr` and halves, as defined there.\""""
@@ -161,6 +180,19 @@ def test_p15_identical_markets_pool_to_their_own_error(
         assert got.cross_corr == pytest.approx(1.0, rel=1e-12)
     else:
         assert math.isnan(got.cross_corr), "no pair qualifies, so cross_corr is missing"
+
+
+def test_p15_a_pair_with_one_constant_market_is_left_out() -> None:
+    """P15 and the decision rule's `cross_corr`: "A pair is left out when it shares fewer than 12
+    months or when either market's values are constant over those months. With no pair left, it is
+    missing." Here a constant market shares 14 months with each of two varying ones."""
+    got = study().pooled(*ONE_CONSTANT)
+    want = statistics.correlation(VARYING["XNYS"], VARYING["XJSE"])
+    assert got.cross_corr == pytest.approx(want, rel=1e-9), "only the varying pair counts"
+    contrasts, ses = ONE_CONSTANT
+    alone = contrasts[contrasts["market"] != "XJSE"]
+    got = study().pooled(alone, {m: s for m, s in ses.items() if m != "XJSE"})
+    assert math.isnan(got.cross_corr), "the one pair has a constant market, so none is left"
 
 
 def series_with(mean: float, se: float, n: int) -> list[float]:

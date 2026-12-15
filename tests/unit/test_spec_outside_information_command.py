@@ -38,6 +38,7 @@ from outside_information_world import (
     FitRecorder,
     Refusals,
     World,
+    as_dates,
     assert_cells_hold,
     block_network,
     developer_outside_features,
@@ -347,6 +348,32 @@ def test_p18_fetch_factor_bars_fetches_every_factor_through_the_modules_fetcher(
     assert asked >= set(ALL_FACTOR_TICKERS)
     assert set(bars["ticker"]) == set(ALL_FACTOR_TICKERS)
     assert {"ticker", "date", "close"} <= set(bars.columns)
+
+
+def test_p18_fetch_factor_bars_returns_the_bars_from_start_to_end() -> None:
+    """The Interface: `fetch_factor_bars(start: dt.date, end: dt.date, fetch=None)` fetches through
+    `fetch_daily_bars(tickers, start, end)`, so what it returns covers `start` to `end`. The
+    stand-in takes dates, as `fetch_daily_bars` does, and serves only the bars between them."""
+    every = world().factor_bars.assign(date=as_dates(world().factor_bars["date"]))
+    days = sorted(set(every["date"]))
+    start, end = days[10], days[-10]
+
+    def fetch(tickers: Any, first: Any, last: Any, *args: Any, **kwargs: Any) -> pd.DataFrame:
+        if not (isinstance(first, dt.date) and isinstance(last, dt.date)):
+            raise TypeError(f"fetch_daily_bars takes dates, not {first!r} and {last!r}")
+        lo, hi = pd.Timestamp(first).date(), pd.Timestamp(last).date()
+        names = [tickers] if isinstance(tickers, str) else list(tickers)
+        keep = every["ticker"].isin(names) & every["date"].between(lo, hi)
+        return every[keep].reset_index(drop=True)
+
+    bars = study().fetch_factor_bars(start, end, fetch=fetch)
+    got = bars.assign(date=as_dates(bars["date"]))
+    for ticker in ALL_FACTOR_TICKERS:
+        mine = every[every["ticker"] == ticker]
+        want = {d for d in mine["date"] if start <= d <= end}
+        assert want, f"the world has no {ticker} bars in the window"
+        missing = want - set(got.loc[got["ticker"] == ticker, "date"])
+        assert not missing, f"{ticker}: {len(missing)} bars from {start} to {end} not returned"
 
 
 # ---------------------------------------------------------------- P19: what the command writes

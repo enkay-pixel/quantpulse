@@ -379,6 +379,48 @@ def test_p2_value_matches_the_rule(case: tuple[pd.DataFrame, pd.DataFrame]) -> N
         ), (ticker, day, got, want)
 
 
+def renamed_once() -> pd.DataFrame:
+    """AAA's views start on day 20 and its article changes on day 100, after 80 days of the first;
+    BBB's views start on day 0 and keep one article."""
+    rows = [
+        ("AAA", START + k * DAY, "AAA A" if k < 100 else "AAA B", 100 + (7 * k) % 31)
+        for k in range(20, SPAN)
+    ]
+    rows += [("BBB", START + k * DAY, "BBB A", 50 + (5 * k) % 17) for k in range(SPAN)]
+    return pd.DataFrame(rows, columns=["ticker", "date", "article", "views"])
+
+
+@settings(max_examples=10)
+@given(page_views=attention_cases().map(lambda case: case[0]), seed=st.integers(0, 2**32 - 1))
+@example(page_views=renamed_once(), seed=0)
+def test_p2_every_day_of_a_ticker_matches_the_rule(page_views: pd.DataFrame, seed: int) -> None:
+    """P2 and P4: the value at `t` uses "the ticker's rows in `page_views` whose `article` equals
+    the article of its latest row dated on or before `t - 1`", so each key's value rests on its own
+    date alone. One call asks for every day from before each ticker's first row to after its last:
+    days with no earlier row, the day after each rename and days with full history, in any order,
+    with the first key on a day with no earlier row."""
+    rng = np.random.default_rng(seed)
+    pairs = [(t, START + k * DAY) for t in ("AAA", "BBB") for k in range(-10, SPAN + 5)]
+    rest = [int(i) for i in rng.permutation(len(pairs)) if pairs[i] != ("AAA", START - 10 * DAY)]
+    order = [pairs.index(("AAA", START - 10 * DAY)), *rest]
+    keys = pd.DataFrame(
+        [pairs[i] for i in order],
+        columns=["ticker", "date"],
+        index=rng.permutation(len(pairs)) * 5 + 11,
+    )
+    result = features().attention_log_ratio(page_views.copy(), keys.copy())
+    assert list(result.index) == list(keys.index)
+    wrong = []
+    for idx, ticker, day in zip(keys.index, keys["ticker"], keys["date"], strict=True):
+        want = reference_attention(page_views, ticker, day)
+        got = float(result.loc[idx])
+        if not (math.isnan(got) and math.isnan(want)) and got != pytest.approx(
+            want, rel=1e-9, abs=1e-12
+        ):
+            wrong.append((ticker, day, got, want))
+    assert not wrong, f"{len(wrong)} of {len(keys)} keys differ from the rule, first {wrong[:3]}"
+
+
 @st.composite
 def attention_perturbations(
     draw: st.DrawFn,
