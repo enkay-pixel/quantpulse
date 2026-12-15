@@ -15,17 +15,18 @@ sources and the measured effect on the books. Also the comment in `pipeline.trai
 "The gate must measure the construction the market actually runs", and
 [ADR 0005](../adr/0005-exchange-as-a-first-class-dimension.md), "A registry of markets
 (`data/calendar.Exchange`) holds each market's calendar, timezone, close hour, currency, benchmark,
-`has_options`, and quantile width". Finally, four decisions by the user, 2026-12-14:
+`has_options`, and quantile width". Finally, five decisions by the user, 2026-12-14 and
+2026-12-15:
 
-1. A market's rate applies to every stock it trades, including the stocks registered abroad (four
-   in London, four in Paris). This is a slight overstatement, chosen over a per-company list.
-   Whether the same rate also applies to each market's benchmark ETF, which the books trade like any
-   other ticker and which the UK and South African taxes exempt, is not yet the user's decision
-   (see Open questions). The spec is written as if it does, because only the database knows which
-   tickers are ETFs and the gate scores without one.
+1. A market's rate applies to every ticker it trades: the stocks registered abroad (four in London,
+   four in Paris) and the market's benchmark ETF, which the books trade like any other ticker. This
+   is a slight overstatement, chosen over a per-company list: the UK and South African taxes exempt
+   ETFs, and the gate has no way to tell an ETF from a stock (decided for the ETF 2026-12-15).
 2. Zurich pays the Swiss transfer stamp duty, which assumes a Swiss broker.
 3. The gate's backtest uses the same taxes as the paper books.
 4. This merges only after the 2026-12-19 retrain has been read (see "When this merges").
+5. The books endpoint adds back to a book's gross return only the borrow the book paid (P17,
+   decided 2026-12-15).
 
 ## Terms
 
@@ -124,7 +125,7 @@ The books endpoint (`GET /portfolio/books?exchange=X`):
   each day's `daily_return` plus that day's flat charge, tax and the borrow that `build_book`
   charged it, so it is the return before every friction the book paid. A book with no short leg
   paid no borrow, so none is added back to it: today the endpoint adds
-  `borrow_rate × side_weight / 252` to every book, long-only included (see Open questions).
+  `borrow_rate × side_weight / 252` to every book, long-only included (decision 5).
 
 The type of a date:
 
@@ -231,7 +232,7 @@ After the merge:
   run, shown in the model history, include taxes in London, Johannesburg, Paris and Zurich from
   the 2026-12-26 retrain on, and earlier runs' do not. A step in that history at that date is the
   change of cost, not a change in the model.
-- With P17 as written, the endpoint's `annualized_gross_return` for every long-only book drops by
+- With P17 (decision 5), the endpoint's `annualized_gross_return` for every long-only book drops by
   about 0.5% a year, the borrow it never paid. In New York, Frankfurt and Amsterdam this is the
   only figure the merge changes.
 
@@ -266,14 +267,4 @@ After the merge:
 
 ## Open questions
 
-Both are the user's to decide. The spec is written to the recommended answer, so only the named
-lines change if the user decides otherwise.
-
-1. **Is each market's benchmark ETF taxed too?** The UK and South Africa exempt ETFs.
-   Recommendation: yes, the same rate on every ticker. It is one ticker per market, it keeps
-   the rule the user chose for the stocks, and the gate has no way to tell an ETF from a stock.
-   If not: decision 1, the Terms and P5, P10 and P13 gain an ETF exemption, and the Interface a way
-   to know which tickers are ETFs.
-2. **Is P17's borrow added back only where the book paid it?** Recommendation: yes, so a long-only
-   book's gross return stops including about 0.5% a year it never earned. If not: P17 keeps adding
-   `borrow_rate × side_weight / 252` to every book, and the last line of "When this merges" goes.
+None.
