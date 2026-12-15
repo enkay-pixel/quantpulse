@@ -21,7 +21,7 @@ that first, and the detail only if you need it.
 | What we measured, and what it did and didn't show | [findings/](findings/README.md) |
 | How to measure anything here without fooling yourself | [measurement.md](measurement.md) |
 | Decisions that would be expensive to revisit | [adr/](adr/) |
-| What a piece of behaviour must do, as checkable properties ([the promotion gate](specs/promotion-gate.md), [transaction taxes](specs/transaction-taxes.md)) | [specs/](specs/) |
+| What a piece of behaviour must do, as checkable properties ([the promotion gate](specs/promotion-gate.md), [outside information](specs/outside-information.md), [transaction taxes](specs/transaction-taxes.md)) | [specs/](specs/) |
 | Working context for coding agents | [../CLAUDE.md](../CLAUDE.md) |
 
 ## Using Obsidian

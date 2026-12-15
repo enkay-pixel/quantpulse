@@ -794,6 +794,62 @@ def _forward_vrp(exchange: str, first: str, as_of: str) -> None:
     )
 
 
+FACTOR_FETCH_MARGIN_DAYS = 14  # factor closes before the first bar, so its first pair has an F(d0)
+
+
+def _outside_info(as_of: str, out: Path) -> None:
+    """Run the pre-registered outside-information study (docs/specs/outside-information.md)."""
+    import dataclasses
+    import os
+    import time
+
+    import pandas as pd
+
+    from quantpulse.ml import outside_information as study
+
+    summary_path = out / "summary.csv"
+    if summary_path.exists():
+        raise SystemExit(f"{summary_path} exists: a finished run is never overwritten")
+    started = time.monotonic()
+    inputs = out / "inputs"
+    inputs.mkdir(parents=True, exist_ok=True)
+    log_path = out / "run.log"
+    commit = os.environ.get("QUANTPULSE_COMMIT") or "unknown"
+    log_path.write_text(f"as-of: {as_of}\ncommit: {commit}\n")
+
+    def log(line: str) -> None:
+        with log_path.open("a") as handle:
+            handle.write(line + "\n")
+
+    bars, page_views = study.load_inputs(study.get_engine(), as_of)
+    factor_path = inputs / "factor_bars.csv"
+    if not factor_path.exists():
+        start = pd.to_datetime(bars["date"]).min().date()
+        start -= dt.timedelta(days=FACTOR_FETCH_MARGIN_DAYS)
+        fetched = study.fetch_factor_bars(start, dt.date.fromisoformat(as_of))
+        fetched.to_csv(factor_path, index=False)
+    # Read back even after a fetch, so a run on saved bars sees exactly what this one saw.
+    factor_bars = pd.read_csv(factor_path, float_precision="round_trip")
+    factor_bars["date"] = pd.to_datetime(factor_bars["date"]).dt.date
+
+    cells_path = out / "cells.csv"
+    pd.DataFrame(columns=study.CELL_COLUMNS).to_csv(cells_path, index=False)
+
+    def on_market(code: str, cells: pd.DataFrame) -> None:
+        cells.to_csv(cells_path, mode="a", header=False, index=False)
+        origins = sorted(set(cells["origin_date"]))
+        dates = " ".join(d.isoformat() for d in origins) if origins else "no origins"
+        log(f"{code}: {dates}")
+        logger.info("%s: %d cells written", code, len(cells))
+
+    _, summary = study.outside_information(
+        as_of, bars, page_views, factor_bars, on_market=on_market
+    )
+    pd.DataFrame([dataclasses.asdict(row) for row in summary]).to_csv(summary_path, index=False)
+    log(f"seconds: {time.monotonic() - started:.0f}")
+    logger.info("Outside information: %d summary rows in %s", len(summary), out)
+
+
 def _fixed_defaults(exchange: str | None, n_origins: int, as_of: str | None) -> None:
     """Report whether a fixed configuration is non-inferior to the tuned candidate."""
     from quantpulse.data.calendar import EXCHANGES
@@ -1281,6 +1337,14 @@ def main(argv: list[str] | None = None) -> None:
     )
     fixed.add_argument("--exchange", default=None, help="Limit to one market, e.g. XJSE")
     fixed.add_argument("--origins", type=int, default=20, help="Rolling origins per market")
+    outside = sub.add_parser(
+        "outside-info",
+        help="Run the pre-registered outside-information study (attention and exposures)",
+    )
+    outside.add_argument("--as-of", required=True, help="Cut every input at this date (YYYY-MM-DD)")
+    outside.add_argument(
+        "--out", required=True, type=Path, help="Folder for inputs, cells, summary and run.log"
+    )
     fwd = sub.add_parser(
         "shadow-forward",
         help="Report the shadow run's forward evidence (results hidden until the window closes)",
@@ -1406,6 +1470,8 @@ def main(argv: list[str] | None = None) -> None:
         _champion_forward(args.exchange, args.version, args.data_end, args.as_of)
     elif args.command == "fixed-defaults":
         _fixed_defaults(args.exchange, args.origins, args.as_of)
+    elif args.command == "outside-info":
+        _outside_info(args.as_of, args.out)
     elif args.command == "demote":
         _demote(args.exchange, args.reason, args.version, args.dry_run)
     elif args.command == "train":
