@@ -36,8 +36,11 @@ Price:
 - **P2.** Bounds: `max(spot − disc, 0) ≤ call.price ≤ spot` and
   `max(disc − spot, 0) ≤ put.price ≤ disc`, each to within `1e-9 × spot`.
 - **P3.** Scale: multiplying `spot` and `strike` by any `λ` in {0.01, 7.3, 100} multiplies `price`,
-  `theta` and `vega` by `λ`, divides `gamma` by `λ` and leaves `delta` unchanged, each to within a
-  relative 1e-9. A price in cents and the same price in rands give the same answer, scaled.
+  `theta` and `vega` by `λ`, divides `gamma` by `λ` and leaves `delta` unchanged. Checked after the
+  scaling in "close to" (each run divided or multiplied by its own `spot`): the two runs' values
+  `a` and `b` satisfy `|a − b| ≤ 1e-9 × |b| + 1e-12`. The floor is for the domain's corners, where
+  a Greek is so small it loses precision (a gamma near 1e-319). A price in cents and the same price
+  in rands give the same answer, scaled.
 
 Greeks match the price they come from:
 
@@ -60,7 +63,8 @@ Edges:
 - **P10.** When `t_years ≤ 0`, `iv ≤ 0`, `spot ≤ 0` or `strike ≤ 0`, the pricer raises nothing
   and returns the intrinsic value as `price` (`max(spot − strike, 0)` for a call,
   `max(strike − spot, 0)` for a put) with `delta`, `gamma`, `theta` and `vega` all exactly 0.0.
-  This includes `strike == 0` and `spot == 0`, where the formula would divide by zero.
+  This includes `strike == 0` and `spot == 0`, where the formula would divide by zero. If `spot`
+  or `strike` is NaN when P10 applies, `price` is NaN and the four Greeks are still exactly 0.0.
 - **P11.** On expiry day (`t_years = years_to_expiry(0)`) every contract gets P10's answer.
 - **P12.** When any input is NaN and P10 does not apply, every field of the result is NaN. The
   pricer raises nothing and never returns a number made up for a missing input.
