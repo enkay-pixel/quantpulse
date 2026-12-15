@@ -24,7 +24,8 @@ buy/sell/allocation advice; keep the "not investment advice" framing intact.
 
 - `src/quantpulse/`: `data/` (ingest, calendar, quality) · `features/` · `ml/`
   (cv, training, backtest, metrics, registry, promotion, portfolio, sensitivity,
-  pipeline) ·
+  pipeline; studies such as `outside_information`, with `features/outside.py`, are never
+  imported by production (P1)) ·
   `monitoring/drift.py` · `orchestration/` (Dagster defs + dagster-dbt) · `api/` · `cli.py`
 - `src/quantpulse/research/` ([ADR 0007](docs/adr/0007-research-branch-evidence-not-instructions.md)):
   evidence for forming a view, kept apart from the model — own tables (`short_interest`,

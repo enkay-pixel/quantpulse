@@ -475,6 +475,9 @@ ignore stays, with this reason. *Reopen when the verdict is saved (about 2026-12
    is why it waits for the verdict.
 7. **Model improvements** — only once live evidence justifies them: richer features
    (fundamentals, cross-asset), alternative targets, or an ensemble. Measure first.
+   The first measurement is pre-registered: [outside information](specs/outside-information.md)
+   (Wikipedia attention and dollar, oil, gold and rates exposures, against a shuffled placebo),
+   run by `quantpulse outside-info --as-of 2026-12-11 --out <dir>`.
 8. **Deferred dependency majors** — typescript / eslint / recharts carry documented
    Dependabot ignore rules; python-3.14 base image declined (dbt-common/PEP 649); dbt
    `tests:` → `data_tests:` rename when the tooling requires it. Base images are pinned by

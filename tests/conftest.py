@@ -27,6 +27,11 @@ settings.register_profile("ci", derandomize=True, deadline=None, print_blob=True
 settings.register_profile("dev", deadline=None, print_blob=True)
 settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "ci" if os.environ.get("CI") else "dev"))
 
+# MLflow 3 sends usage telemetry from a background thread, outside CI. These suites never reach
+# the network, and the thread's socket, refused and left open, surfaces as a ResourceWarning that
+# pyproject makes an error in whichever test happens to be running.
+os.environ["MLFLOW_DISABLE_TELEMETRY"] = "true"
+
 # Port 1 refuses instantly rather than hanging on a connect timeout.
 NOWHERE = "postgresql+psycopg://nobody:nobody@127.0.0.1:1/nodb"
 
