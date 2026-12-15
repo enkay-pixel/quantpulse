@@ -8,9 +8,10 @@ Johannesburg, Paris and Zurich. With them added, three of the nine taxed books l
 London daily and long-only books and the Zurich daily book. It also found that on about a fifth of
 JSE sessions the stored open price lies outside that day's high–low range.
 
-**Status: measured 2026-12-14 on prices to 2026-12-11; read-only.** Adding the taxes to the books
-and the gate's backtest is specified in [specs/transaction-taxes.md](../specs/transaction-taxes.md).
-Nothing has changed yet.
+**Status: measured 2026-12-14 on prices to 2026-12-11; read-only.** The taxes are built into the
+books and the gate's backtest by PR #241, to
+[specs/transaction-taxes.md](../specs/transaction-taxes.md). The stored books leave them out until
+the first rebuild after it merges.
 
 ## What the books charge
 

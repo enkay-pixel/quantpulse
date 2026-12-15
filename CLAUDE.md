@@ -541,6 +541,10 @@ daily-vs-horizon gap to be trading cost rather than signal decay.
 can't attribute its own results. Measured: daily 7.8%/0.73 Sharpe vs horizon
 14.4%/1.31, and 85% of that gap is trading cost, not signal decay. dbt + dashboard pin
 `variant = 'daily'` (in `stg_portfolio_snapshots`); compare at `GET /portfolio/books`.
+Costs: every book charges 0.05% of each unit bought or sold (the flat cost,
+`COST_PER_TURNOVER` per unit of one-way turnover), plus its market's transaction tax from
+`Exchange.transaction_taxes` (London, Johannesburg, Paris and Zurich;
+[spec](docs/specs/transaction-taxes.md)). The gate's backtest charges the same tax.
 
 ## State & near-term ideas
 

@@ -49,7 +49,7 @@
   },
   "annualized_cost_drag": {
     "label": "Yearly cost of trading",
-    "meaning": "How much return trading costs take away per year.",
+    "meaning": "How much return trading costs and transaction taxes take away per year.",
     "read": "Lower is better.",
     "term": "cost drag"
   },

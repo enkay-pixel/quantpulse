@@ -64,13 +64,20 @@ def build_dataset(
     return frame
 
 
-def score_holdout(holdout: pd.DataFrame, width: float) -> dict[str, float]:
+def score_holdout(
+    holdout: pd.DataFrame, width: float, exchange: str = DEFAULT_EXCHANGE
+) -> dict[str, float]:
     """One scoring rule for every model that is compared — candidate, incumbent, baseline.
 
     Public so `ml/baselines.py` sits the *same* exam rather than a copy of it. A second
     implementation of the scoring rule is the shape of bug this session spent a day fixing:
-    two things that agree with each other and disagree with the thing being measured."""
-    backtest = run_backtest(holdout, BacktestConfig(long_quantile=width, short_quantile=width))
+    two things that agree with each other and disagree with the thing being measured.
+
+    The backtest pays `exchange`'s transaction tax, as the market's paper books do. IC is
+    untouched by it."""
+    backtest = run_backtest(
+        holdout, BacktestConfig(long_quantile=width, short_quantile=width, exchange=exchange)
+    )
     return {
         "holdout_ic": information_coefficient(holdout),
         "holdout_sharpe": backtest.stats.get("sharpe", float("nan")),
@@ -121,7 +128,7 @@ def train_evaluate_promote(
     # book while the JSE trades a 35% one would promote on evidence about a portfolio
     # that does not exist.
     width = get_exchange(exchange).quantile_width
-    candidate_metrics = score_holdout(holdout, width)
+    candidate_metrics = score_holdout(holdout, width, exchange)
 
     version = registry.log_candidate(
         booster,
@@ -144,7 +151,7 @@ def train_evaluate_promote(
         champ_booster, champ_version = champion
         rescored = holdout.copy()
         rescored["pred"] = registry.predict_with(champ_booster, rescored)
-        incumbent_metrics = score_holdout(rescored, width)
+        incumbent_metrics = score_holdout(rescored, width, exchange)
         logger.info(
             "%s incumbent re-scored on candidate's holdout: sharpe=%.3f ic=%.4f",
             exchange,
@@ -179,7 +186,7 @@ def train_evaluate_promote(
     # The standing competitor sits the same exam as the other two, on the same holdout.
     # Scored every run rather than cached, for the same reason the incumbent is re-scored:
     # a stored number describes a window that has since moved.
-    baseline_metrics = standing_competitor_metrics(holdout, width)
+    baseline_metrics = standing_competitor_metrics(holdout, width, exchange)
     logger.info(
         "%s %s baseline on this holdout: ic=%.4f sharpe=%.3f",
         exchange,

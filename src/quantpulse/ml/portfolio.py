@@ -33,6 +33,7 @@ from sqlalchemy.orm import Session
 
 from quantpulse.data.calendar import DEFAULT_EXCHANGE, get_exchange
 from quantpulse.db import PortfolioSnapshot
+from quantpulse.ml.costs import transaction_tax
 from quantpulse.ml.metrics import TRADING_DAYS_PER_YEAR
 from quantpulse.utils import chunked
 
@@ -40,7 +41,10 @@ logger = logging.getLogger(__name__)
 
 LONG_Q = 0.2
 SHORT_Q = 0.2
-COST_PER_TURNOVER = 0.001  # combined commission + slippage, applied on position changes
+# Combined commission + slippage per unit of one-way turnover (half the summed absolute weight
+# change), so 0.05% of each unit bought or sold. The market's transaction tax comes on top
+# (`Exchange.transaction_taxes`, charged by `ml.costs.transaction_tax`).
+COST_PER_TURNOVER = 0.001
 SIDE_WEIGHT = 0.5  # capital per side; 0.5/0.5 is dollar-neutral, gross exposure 1.0
 BORROW_RATE = 0.01  # annualized fee on the short leg, accrued daily
 
@@ -149,7 +153,9 @@ def build_book(
     exchange: str = DEFAULT_EXCHANGE,
 ) -> list[dict[str, object]]:
     """Walk the prediction dates, rebalancing every `cfg.rebalance_days`, and return
-    one snapshot per day. Held days trade nothing and so pay no turnover cost."""
+    one snapshot per day. Each trade pays the flat cost on its turnover and the market's
+    transaction tax on what it bought and sold, at the rates in force on its date. Held days
+    trade nothing and so pay neither."""
     # pivot (not pivot_table) so duplicate (date, ticker) keys raise instead of aggregating
     returns = prices.pivot(index="date", columns="ticker", values="close").sort_index()
     daily_ret = returns.pct_change(fill_method=None).shift(-1)  # next-day realized return
@@ -191,7 +197,8 @@ def build_book(
             sum(abs(positions.get(t, 0.0) - prev.get(t, 0.0)) for t in set(positions) | set(prev))
             / 2
         )
-        net = gross - cfg.cost_per_turnover * turnover - daily_borrow
+        tax = transaction_tax(prev, positions, exchange, date)  # type: ignore[arg-type]
+        net = gross - cfg.cost_per_turnover * turnover - tax - daily_borrow
         equity *= 1 + net
 
         snapshots.append(
