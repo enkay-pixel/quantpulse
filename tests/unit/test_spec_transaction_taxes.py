@@ -19,6 +19,7 @@ from __future__ import annotations
 import dataclasses
 import datetime as dt
 import importlib
+import itertools
 import math
 import string
 from collections.abc import Callable, Mapping, Sequence
@@ -685,6 +686,72 @@ def test_p11_a_day_that_trades_nothing_pays_no_tax(case: BookCase) -> None:
         if book_day_tax(case.code, day["date"], day["turnover"], delta_net) > OWED:
             assert day["daily_return"] < reference["daily_return"], day
         previous_net = day["net_exposure"]
+
+
+#: The rounding of a stored weight: `positions` keep 6 decimals (P11).
+STORED_ROUNDING = 5e-7
+
+
+def held_day_returns(prices: pd.DataFrame) -> Callable[[Any, str], float | None]:
+    """A ticker's close-to-close return from a date to the next date in `prices`, or None when
+    the ticker has no close on either date."""
+    closes = {(row.ticker, row.date): row.close for row in prices.itertuples()}
+    dates = sorted(set(prices["date"]))
+    following = dict(itertools.pairwise(dates))
+
+    def ret(on: Any, ticker: str) -> float | None:
+        then, later = closes.get((ticker, on)), closes.get((ticker, following.get(on)))
+        if then is None or later is None or math.isnan(then) or math.isnan(later):
+            return None
+        return later / then - 1
+
+    return ret
+
+
+#: A long-only book whose borrow rate is not zero: a held day still pays no borrow.
+LONG_ONLY_HELD = dataclasses.replace(
+    PARIS_BOOK,
+    code="XJSE",
+    cfg=dataclasses.replace(DAILY_LONG_ONLY, rebalance_days=3, borrow_rate=0.05),
+)
+
+
+@settings(max_examples=60)
+@given(case=book_cases(min_rebalance=2))
+@example(
+    case=dataclasses.replace(
+        PARIS_BOOK, cfg=dataclasses.replace(DAILY_LONG_SHORT, rebalance_days=3)
+    )
+)
+@example(
+    case=dataclasses.replace(
+        PARIS_BOOK, code="XNYS", cfg=dataclasses.replace(DAILY_LONG_SHORT, rebalance_days=3)
+    )
+)
+@example(case=LONG_ONLY_HELD)
+@example(case=SHORT_SALE_FIRST_DAY)
+def test_p11_a_held_day_earns_its_positions_return_less_borrow_in_every_market(
+    case: BookCase,
+) -> None:
+    """P11. "In every market, XNYS included, that day's `daily_return` is the sum over its stored
+    `positions` of weight x the ticker's close-to-close return from that date to the next date in
+    `prices` (a ticker without a close on either date adds nothing), minus
+    `borrow_rate x side_weight / 252` when the book has a short leg. Since `positions` are rounded
+    to 6 decimals, the match is to within `5e-7 x sum|return| + 1e-12`, summed over the same
+    tickers. This is what `build_book` does today, so no new charge reaches a held day in any
+    market.\""""
+    _, prices = case.frames()
+    ret = held_day_returns(prices)
+    book = case.book(case.code)
+    held = [day for day in book if day["turnover"] == 0]
+    assert held, "every case holds its positions for at least one day"
+    borrow = case.cfg.borrow_rate * case.cfg.side_weight / TRADING_DAYS
+    for day in held:
+        returns = {t: ret(day["date"], t) for t in day["positions"]}
+        earned = sum(w * r for t, w in day["positions"].items() if (r := returns[t]) is not None)
+        spread = sum(abs(r) for r in returns.values() if r is not None)
+        expected = earned - (borrow if case.cfg.short_enabled else 0.0)
+        assert abs(day["daily_return"] - expected) <= STORED_ROUNDING * spread + TOLERANCE, day
 
 
 @settings(max_examples=60)
