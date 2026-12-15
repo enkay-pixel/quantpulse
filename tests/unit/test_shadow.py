@@ -94,7 +94,7 @@ def _patch_fit(monkeypatch: pytest.MonkeyPatch, seen: dict[str, Any], holdout_ic
     monkeypatch.setattr(
         pipeline,
         "score_holdout",
-        lambda h, w: {"holdout_ic": holdout_ic, "holdout_sharpe": 1.0},
+        lambda h, w, *args, **kwargs: {"holdout_ic": holdout_ic, "holdout_sharpe": 1.0},
     )
 
 
