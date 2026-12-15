@@ -160,6 +160,18 @@ class Done:
 _RUNS: dict[str, Any] = {}
 
 
+@pytest.fixture(autouse=True, scope="module")
+def _shared_runs_last_one_session() -> Iterator[None]:
+    """Mutation testing reruns these tests in forks of the process that ran them clean. A run kept
+    from that session would hide every change to the code it ran, so each session starts with
+    none."""
+    for clear in (_RUNS.clear, _TRUTH.clear, want_cells.cache_clear, world.cache_clear):
+        clear()
+    yield
+    for clear in (_RUNS.clear, _TRUTH.clear, want_cells.cache_clear, world.cache_clear):
+        clear()
+
+
 def first_run(tmp: pytest.TempPathFactory) -> Done:
     """A run into a folder that does not exist yet, with QUANTPULSE_COMMIT unset."""
     if "first" not in _RUNS:

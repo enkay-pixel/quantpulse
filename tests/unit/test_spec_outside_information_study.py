@@ -17,6 +17,7 @@ import functools
 import itertools
 import math
 from collections import Counter
+from collections.abc import Iterator
 from typing import Any
 
 import numpy as np
@@ -110,6 +111,18 @@ def scenario(name: str) -> tuple[Run, pd.DataFrame, dict[Any, dict[str, Any]]]:
         cells = expected_cells(world(), CODES, SEEDS, plan, truth=shared_truth)
         _SCENARIOS[name] = (run, cells, expected_summary(cells, CODES))
     return _SCENARIOS[name]
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _shared_runs_last_one_session() -> Iterator[None]:
+    """Mutation testing reruns these tests in forks of the process that ran them clean. A run kept
+    from that session would hide every change to the code it ran, so each session starts with
+    none."""
+    for clear in (_SCENARIOS.clear, _TRUTH.clear, world.cache_clear):
+        clear()
+    yield
+    for clear in (_SCENARIOS.clear, _TRUTH.clear, world.cache_clear):
+        clear()
 
 
 def fits_by_cell(run: Run) -> dict[tuple[str, dt.date, int], dict[str, Fit]]:
