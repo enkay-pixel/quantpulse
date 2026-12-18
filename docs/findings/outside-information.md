@@ -23,9 +23,10 @@ run once.
 | Origins | XNYS 68, XJSE 68, XLON 69, XETR 69, XPAR 70, XSWX 68, XAMS 70 |
 | Evidence folder | `outside-information-asof-2026-12-11` (`summary.csv`, `cells.csv`, `run.log`, inputs) |
 
-Every figure below is copied from `summary.csv` and rounded. Each is a difference in IC between two
-fits that share rows, labels, parameters and seed: the arm with the extra columns minus `base`, the
-production columns.
+The result tables below are copied from `summary.csv` and rounded. The error ratios, the two-error
+ranges, the "what it would take" multiples and the label counts are computed from its unrounded
+values. Each mean is a difference in IC between two fits that share rows, labels, parameters and
+seed: the arm with the extra columns minus `base`, the production columns.
 
 ## The answer: the pooled rows
 
@@ -56,24 +57,30 @@ nothing, so a placebo "shown to help" would have made the evaluation suspect.
 | exposures | forward IC | not resolved | +0.0005 | 0.0020 | +0.25 | −0.0013 | +0.0023 | 0.0040 |
 | exposures | holdout IC | not resolved | −0.0001 | 0.0010 | −0.10 | +0.0010 | −0.0012 | 0.0020 |
 
-Both controls are clean: neither is shown to help, on either measure. The rule that would have
-compared the groups against their placebo instead of `base` was therefore not triggered, and every
-row here is against `base`.
+Both controls are clean: neither is shown to help, on either measure. Only a pooled forward IC
+control "shown to help" would have switched a group's comparison from `base` to its placebo. Neither
+was, so every row here is against `base`.
 
 ## How much the markets move together
 
-The spec asks for this whenever the cross-correlation is above 0. The label uses the larger of the
-two errors, so it already allows for it. These are the forward IC rows.
+The spec asks for the ratio of the two errors whenever the cross-correlation is above 0, which it is
+in five of these eight pooled rows. The label uses the larger of the two errors, so it already allows
+for it.
 
-| group | role | months error | independent error | ratio | cross-correlation | in favour | lag-1 autocorr |
-|---|---|---|---|---|---|---|---|
-| attention | group | 0.0028 | 0.0024 | 1.19 | +0.047 | 244/482 | +0.08 |
-| attention | placebo | 0.0021 | 0.0019 | 1.10 | +0.034 | 231/482 | −0.08 |
-| exposures | group | 0.0065 | 0.0058 | 1.12 | +0.056 | 236/482 | +0.21 |
-| exposures | placebo | 0.0019 | 0.0020 | 0.93 | −0.016 | 232/482 | −0.05 |
+| group | role | measure | months error | independent error | ratio | cross-correlation | in favour | lag-1 autocorr |
+|---|---|---|---|---|---|---|---|---|
+| attention | group | forward IC | 0.0028 | 0.0024 | 1.19 | +0.047 | 244/482 | +0.08 |
+| attention | placebo | forward IC | 0.0021 | 0.0019 | 1.10 | +0.034 | 231/482 | −0.08 |
+| exposures | group | forward IC | 0.0065 | 0.0058 | 1.12 | +0.056 | 236/482 | +0.21 |
+| exposures | placebo | forward IC | 0.0019 | 0.0020 | 0.93 | −0.016 | 232/482 | −0.05 |
+| attention | group | holdout IC | 0.0007 | 0.0010 | 0.72 | −0.057 | 233/482 | +0.02 |
+| attention | placebo | holdout IC | 0.0007 | 0.0008 | 0.93 | +0.011 | 252/482 | −0.05 |
+| exposures | group | holdout IC | 0.0035 | 0.0034 | 1.04 | +0.033 | 215/482 | +0.59 |
+| exposures | placebo | holdout IC | 0.0008 | 0.0010 | 0.79 | −0.028 | 246/482 | −0.07 |
 
-The measured error is 19% larger for attention, and 12% larger for exposures, than if the markets
-were independent. Neither label would have changed under the smaller error.
+On forward IC, the measured error is 19% larger for attention, and 12% larger for exposures, than if
+the markets were independent. On holdout IC it is 4% larger for exposures and smaller for attention.
+No label in the table would have changed under the smaller error.
 
 ## Against what was expected
 
@@ -89,7 +96,7 @@ The error shrinks with the square root of the number of months. If the true effe
 the means measured here, reaching t 2.0 at the same noise would take:
 
 - **attention:** about 3.8 times as many months, roughly 22 years of the same seven markets;
-- **exposures:** about 18 times as many, over a century.
+- **exposures:** about 19 times as many, over a century.
 
 Waiting is therefore not a plan for either. More markets would also narrow the error, as long as
 they move as independently as these seven did. Both figures take a noisy mean at face value, so
@@ -115,6 +122,12 @@ forward IC: exposures on Amsterdam, "shown to hurt".
 
 On London and Xetra the exposures' holdout labels (helps, hurts) are matched by their own placebo's,
 in the same direction, though the placebo's means are smaller.
+
+Read the holdout rows with extra care, because successive holdouts share most of their days. The
+exposures' per-market holdout differences have a lag-1 autocorrelation of 0.41 to 0.77. As a check
+outside the test, the error was allowed to span up to 15 origins instead of 3. The exposures' three
+holdout labels stay beyond t 2 (London +2.9, Xetra −2.6, Paris −3.5), and attention on Xetra ends
+just short of it (−1.98). The registered labels are the ones in the tables.
 
 ### Attention, forward IC
 
