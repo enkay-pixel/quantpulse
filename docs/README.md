@@ -18,7 +18,7 @@ that first, and the detail only if you need it.
 | What a column means and where it came from | [data-dictionary.md](data-dictionary.md) |
 | Why it was built this way — the incident log | [development-history.md](development-history.md) |
 | How the ML holds up against a published rubric | [ml-test-score.md](ml-test-score.md) |
-| What we measured, and what it did and didn't show | [findings/](findings/README.md) |
+| What we measured, and what it did and didn't show (the latest: [outside information](findings/outside-information.md)) | [findings/](findings/README.md) |
 | How to measure anything here without fooling yourself | [measurement.md](measurement.md) |
 | Decisions that would be expensive to revisit | [adr/](adr/) |
 | What a piece of behaviour must do, as checkable properties ([the promotion gate](specs/promotion-gate.md), [outside information](specs/outside-information.md)) | [specs/](specs/) |

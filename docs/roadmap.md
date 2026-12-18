@@ -477,7 +477,8 @@ ignore stays, with this reason. *Reopen when the verdict is saved (about 2026-12
    (fundamentals, cross-asset), alternative targets, or an ensemble. Measure first.
    The first measurement is pre-registered: [outside information](specs/outside-information.md)
    (Wikipedia attention and dollar, oil, gold and rates exposures, against a shuffled placebo),
-   run by `quantpulse outside-info --as-of 2026-12-11 --out <dir>`.
+   run by `quantpulse outside-info --as-of 2026-12-11 --out <dir>`. Run on 2026-12-17:
+   [neither resolved](findings/outside-information.md), so neither is proposed as a feature.
 8. **Deferred dependency majors** — typescript / eslint / recharts carry documented
    Dependabot ignore rules; python-3.14 base image declined (dbt-common/PEP 649); dbt
    `tests:` → `data_tests:` rename when the tooling requires it. Base images are pinned by

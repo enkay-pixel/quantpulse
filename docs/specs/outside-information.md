@@ -479,7 +479,7 @@ Pooled rows of `Contrast`: `n_origins` and `n_favour` are summed over the pooled
   `QUANTPULSE_COMMIT` set to that commit (P19).
 - **The result** goes in a new finding, `docs/findings/outside-information.md`, in its own pull
   request. It holds the summary, the smallest resolvable effects, the labels, and the outcome this
-  spec says follows.
+  spec says follows. Run on 2026-12-17: [the finding](../findings/outside-information.md).
 
 ## Docs that change with the code
 
