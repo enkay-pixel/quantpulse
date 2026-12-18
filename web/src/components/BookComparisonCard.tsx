@@ -19,7 +19,7 @@ function verdict(books: BookStats[]): string | null {
   if (!daily || !horizon) return null;
   const gap = horizon.annualized_return - daily.annualized_return;
   if (gap <= 0) {
-    return `Trading every day costs ${formatPercent(daily.annualized_cost_drag, 1)} a year in commissions and slippage, yet the daily book is not behind the slower one here. That is unusual — worth re-checking once more live days have accumulated.`;
+    return `Trading every day costs ${formatPercent(daily.annualized_cost_drag, 1)} a year in commissions, slippage and transaction taxes, yet the daily book is not behind the slower one here. That is unusual — worth re-checking once more live days have accumulated.`;
   }
   // Split the gap: what survives before costs is picks, the remainder is friction.
   const grossGap = horizon.annualized_gross_return - daily.annualized_gross_return;

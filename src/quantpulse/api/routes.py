@@ -544,6 +544,7 @@ def portfolio_books(session: SessionDep, exchange: ExchangeDep) -> schemas.BookC
     """
     import pandas as pd
 
+    from quantpulse.ml.costs import tax_from_turnover
     from quantpulse.ml.metrics import annualized_return
     from quantpulse.ml.portfolio import BOOKS
 
@@ -560,14 +561,27 @@ def portfolio_books(session: SessionDep, exchange: ExchangeDep) -> schemas.BookC
         returns = pd.Series([r.daily_return for r in series])
         turnover = pd.Series([r.turnover for r in series])
         cfg = rebalance.get(variant)
-        # Add the charged frictions back to recover the pre-cost return.
+        # Add the charged frictions back to recover the pre-cost return: the flat cost, the
+        # market's transaction tax (worked out from the stored turnover and the change in net
+        # exposure, which is zero before the first day) and the borrow, which only a book with a
+        # short leg paid.
         gross = returns.copy()
+        drag = pd.Series(0.0, index=returns.index)
         if cfg:
-            gross = (
-                returns
-                + cfg.cost_per_turnover * turnover
-                + cfg.borrow_rate * cfg.side_weight / TRADING_DAYS_PER_YEAR
+            nets = [0.0] + [r.net_exposure for r in series]
+            tax = pd.Series(
+                [
+                    tax_from_turnover(exchange, r.date, r.turnover, r.net_exposure - before)
+                    for r, before in zip(series, nets[:-1], strict=True)
+                ]
             )
+            drag = cfg.cost_per_turnover * turnover + tax
+            borrow = (
+                cfg.borrow_rate * cfg.side_weight / TRADING_DAYS_PER_YEAR
+                if cfg.short_enabled
+                else 0.0
+            )
+            gross = returns + drag + borrow
         books.append(
             schemas.BookStats(
                 variant=variant,
@@ -579,9 +593,7 @@ def portfolio_books(session: SessionDep, exchange: ExchangeDep) -> schemas.BookC
                 sharpe=sharpe_ratio(returns, TRADING_DAYS_PER_YEAR) if len(returns) > 2 else None,
                 max_drawdown=max_drawdown(returns),
                 mean_turnover=float(turnover.mean()),
-                annualized_cost_drag=float(turnover.mean())
-                * (cfg.cost_per_turnover if cfg else 0.0)
-                * TRADING_DAYS_PER_YEAR,
+                annualized_cost_drag=float(drag.mean()) * TRADING_DAYS_PER_YEAR,
             )
         )
     return schemas.BookComparison(books=books)

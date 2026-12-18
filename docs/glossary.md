@@ -1263,7 +1263,7 @@ is above the strike, a put when below.
 
 ## Yearly cost of trading — cost drag
 
-`annualized_cost_drag` · How much return trading costs take away per year.
+`annualized_cost_drag` · How much return trading costs and transaction taxes take away per year.
 
 **How to read it:** Lower is better.
 
