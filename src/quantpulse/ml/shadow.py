@@ -66,7 +66,7 @@ def record_shadow(
     feature_cols = feature_columns_for(exchange)
     train_frame, _ = split_by_date(frame, HOLDOUT_FRACTION, cfg.embargo_days)
     _, holdout = train_final_model(frame, feature_cols, params, cfg)
-    metrics = score_holdout(holdout, market.quantile_width)
+    metrics = score_holdout(holdout, market.quantile_width, exchange)
     window: dict[str, Any] = {
         "holdout_start": str(holdout["date"].min()),
         "holdout_end": str(holdout["date"].max()),

@@ -17,6 +17,22 @@ NEW_YORK = ZoneInfo("America/New_York")
 
 
 @dataclass(frozen=True)
+class TransactionTax:
+    """A market's share-trading tax from one trade date on, as fractions of the value traded.
+
+    Rates and their official sources: docs/findings/trading-costs.md.
+    """
+
+    since: dt.date  # first trade date these rates apply to, inclusive
+    on_buy: float  # fraction of the value bought
+    on_sell: float  # fraction of the value sold
+
+
+#: One entry that applies on every date.
+ALWAYS = dt.date.min
+
+
+@dataclass(frozen=True)
 class Exchange:
     """One market's calendar, clock, currency and benchmark."""
 
@@ -37,6 +53,13 @@ class Exchange:
     # the panel, the training code or early stopping changes: a change to early stopping once
     # tripled one market's spread and left its margin a third of the noise for weeks.
     ic_promotion_margin: float
+    # The tax the market levies on trading its shares, in increasing `since` order; `()` means
+    # none. The paper books and the promotion gate's backtest charge it on top of the flat trading
+    # cost. No default, for the same reason as the margin: a market added later states its taxes,
+    # even when it has none. One rate covers every ticker the market trades, the benchmark ETF and
+    # stocks registered abroad included, which slightly overstates London's and Johannesburg's
+    # cost (both exempt ETFs) rather than keep a per-company list.
+    transaction_taxes: tuple[TransactionTax, ...]
     display_divisor: float = 1.0  # quote units per display unit (JSE quotes in cents)
     display_symbol: str = "$"
     # Share of the universe taken on each side of a long/short book. Set from breadth so
@@ -89,6 +112,7 @@ XNYS = Exchange(
     benchmark="SPY",
     has_options=True,
     ic_promotion_margin=0.009,
+    transaction_taxes=(),
 )
 
 XJSE = Exchange(
@@ -103,6 +127,7 @@ XJSE = Exchange(
     display_symbol="R",
     quantile_width=0.35,  # 29 names -> ~10 per side, matching XNYS
     ic_promotion_margin=0.026,  # stops after few rounds, so the round count re-rolls with the seed
+    transaction_taxes=(TransactionTax(ALWAYS, 0.0025, 0.0),),  # securities transfer tax
     learning_rate_ceiling=0.02,  # the tuner overshoots on this market; see the finding
     closures=(
         dt.date(2021, 11, 1),  # local elections
@@ -122,6 +147,7 @@ XLON = Exchange(
     benchmark="ISF.L",  # iShares Core FTSE 100
     has_options=False,  # no free London chain data
     ic_promotion_margin=0.027,  # its champion keeps one or two rounds, so it re-rolls wide
+    transaction_taxes=(TransactionTax(ALWAYS, 0.005, 0.0),),  # stamp duty reserve tax
     learning_rate_ceiling=0.02,  # the tuner overshoots here as on the JSE; see the finding
     display_divisor=100.0,
     display_symbol="£",
@@ -142,6 +168,7 @@ XETR = Exchange(
     benchmark="EXS1.DE",  # iShares Core DAX
     has_options=False,  # no free Eurex chain data
     ic_promotion_margin=0.009,  # measured on its champion v2's specification
+    transaction_taxes=(),
     display_symbol="€",
     quantile_width=0.25,  # 40 names -> 10 per side
 )
@@ -155,6 +182,10 @@ XPAR = Exchange(
     benchmark="CAC.PA",  # Amundi CAC 40
     has_options=False,
     ic_promotion_margin=0.017,  # no champion yet: measured on what its tuner chose
+    transaction_taxes=(  # taxe sur les transactions financières
+        TransactionTax(ALWAYS, 0.003, 0.0),
+        TransactionTax(dt.date(2025, 4, 1), 0.004, 0.0),
+    ),
     display_symbol="€",
     quantile_width=0.25,  # 40 names -> 10 per side
 )
@@ -168,6 +199,8 @@ XSWX = Exchange(
     benchmark="CSSMI.SW",  # iShares SMI
     has_options=False,
     ic_promotion_margin=0.023,  # measured on its champion v1's specification
+    # Swiss transfer stamp duty, half from each side; it assumes a Swiss broker.
+    transaction_taxes=(TransactionTax(ALWAYS, 0.00075, 0.00075),),
     display_symbol="CHF ",  # a word, not a sign, so it needs the space: CHF 12.50
     quantile_width=0.25,  # 37 names -> 9 per side
 )
@@ -181,6 +214,7 @@ XAMS = Exchange(
     benchmark="IAEX.AS",  # iShares AEX
     has_options=False,
     ic_promotion_margin=0.031,  # no champion yet: measured on what its tuner chose
+    transaction_taxes=(),
     display_symbol="€",
     quantile_width=0.33,  # 30 names -> 10 per side, as the JSE takes 35% of 29
 )
@@ -197,6 +231,19 @@ def get_exchange(code: str | None = None) -> Exchange:
         return EXCHANGES[key]
     except KeyError:
         raise ValueError(f"Unknown exchange {key!r}; known: {sorted(EXCHANGES)}") from None
+
+
+def tax_rates(code: str, on: dt.date) -> tuple[float, float]:
+    """`(on_buy, on_sell)` in force in this market on trade date `on`; `(0.0, 0.0)` where it levies
+    none. `on` may be a `datetime.date` or a pandas `Timestamp`: frames read from Postgres carry
+    the first and pandas builds the second, and comparing the two either raises or is False."""
+    ex = get_exchange(code)
+    day = on.date() if isinstance(on, dt.datetime) else on
+    rates = (0.0, 0.0)
+    for tax in ex.transaction_taxes:
+        if tax.since <= day:
+            rates = (tax.on_buy, tax.on_sell)
+    return rates
 
 
 @lru_cache

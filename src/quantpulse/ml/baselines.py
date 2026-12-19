@@ -142,7 +142,7 @@ def compare_baselines(
     for name, fn in BASELINES.items():
         scored = holdout.copy()
         scored["pred"] = fn(train, holdout, cols)
-        rows.append({"model": name, **score_holdout(scored, width)})
+        rows.append({"model": name, **score_holdout(scored, width, exchange)})
 
     if tracking_uri:
         registry.configure(tracking_uri)
@@ -153,7 +153,9 @@ def compare_baselines(
         booster, version = champion
         scored = holdout.copy()
         scored["pred"] = np.asarray(booster.predict(scored[cols]))
-        rows.append({"model": f"champion (v{version.version})", **score_holdout(scored, width)})
+        rows.append(
+            {"model": f"champion (v{version.version})", **score_holdout(scored, width, exchange)}
+        )
 
     out = pd.DataFrame(rows)
     out.insert(0, "exchange", exchange)
@@ -170,16 +172,19 @@ def compare_baselines(
 STANDING_COMPETITOR = "momentum"
 
 
-def standing_competitor_metrics(holdout: pd.DataFrame, width: float) -> dict[str, float]:
+def standing_competitor_metrics(
+    holdout: pd.DataFrame, width: float, exchange: str = DEFAULT_EXCHANGE
+) -> dict[str, float]:
     """Score the standing competitor on a holdout the gate is already using.
 
     Takes the holdout alone because the standing competitor is fit-free by choice; passing
     it as both arguments is safe for that reason and only that reason, which
     `test_the_standing_competitor_needs_no_training_data` pins so a future edit that starts
-    fitting it fails loudly rather than silently training on the exam.
+    fitting it fails loudly rather than silently training on the exam. Its backtest pays
+    `exchange`'s transaction tax, as the candidate's does.
     """
     from quantpulse.ml.pipeline import score_holdout
 
     scored = holdout.copy()
     scored["pred"] = BASELINES[STANDING_COMPETITOR](holdout, holdout, list(FEATURE_COLUMNS))
-    return score_holdout(scored, width)
+    return score_holdout(scored, width, exchange)
