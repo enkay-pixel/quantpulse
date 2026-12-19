@@ -60,11 +60,11 @@ dev = [
     "pytest-cov==7.1.0",
     # Property-based tests: a test states a property and Hypothesis searches for inputs that
     # break it, shrinking any it finds to the smallest. Profiles live in tests/conftest.py.
-    "hypothesis==6.173.2",
+    "hypothesis==6.176.1",
     # Mutation testing: mutmut makes small changes to the code and reruns the tests that cover
     # it; a change no test notices marks a property nobody checks. Config is [tool.mutmut].
     "mutmut==3.10.0",
-    "ruff==0.17.6",
+    "ruff==0.17.7",
     "mypy==1.19.1",
     "pre-commit>=4.6.1",
     "pandas-stubs>=2.2,<3",
