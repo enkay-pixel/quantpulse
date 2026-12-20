@@ -17,7 +17,9 @@ from quantpulse.features.engineering import FEATURE_COLUMNS
 from quantpulse.monitoring.drift import compute_drift, population_stability_index
 
 DAY = dt.date(2026, 1, 5)
-REFERENCE = np.arange(1000.0)  # ten equal tenths: 0-99, 100-199, ...
+# Squares, so that a tenth of the values is not a tenth of the range: the lowest 100 values span
+# 0 to 9,801 and the highest 100 span 810,000 to 998,001.
+REFERENCE = np.arange(1000.0) ** 2
 CALM = [100] * 10
 JUST_UNDER = [183, 17, *[100] * 8]  # PSI 0.197
 JUST_OVER = [184, 16, *[100] * 8]  # PSI 0.205
@@ -31,7 +33,7 @@ def textbook_psi(counts: list[int]) -> float:
 
 def recent_values(counts: list[int]) -> np.ndarray:
     """Values with the given count in each tenth of REFERENCE."""
-    return np.repeat(np.arange(10) * 100 + 50.0, counts)
+    return np.repeat((np.arange(10) * 100 + 50.0) ** 2, counts)
 
 
 def inputs(values: np.ndarray, moved: dict[str, np.ndarray] | None = None) -> pd.DataFrame:
@@ -50,14 +52,14 @@ def test_psi_matches_its_definition_over_tenths_of_the_reference(counts: list[in
     assert psi == pytest.approx(textbook_psi(counts), abs=1e-9)
 
 
-@pytest.mark.parametrize(("beyond", "end"), [(-1e6, 0), (1e6, 9)], ids=["lower", "higher"])
+@pytest.mark.parametrize(("beyond", "end"), [(-1e9, 0), (1e9, 9)], ids=["lower", "higher"])
 def test_values_beyond_the_reference_range_still_count_as_moved(beyond: float, end: int) -> None:
     """Half of a middle tenth moves past anything seen before, so it joins the end tenth.
 
     Dropping such values would hide the part of `psi` that moved furthest.
     """
     values = recent_values(CALM)
-    values[500:550] = beyond  # from the sixth tenth, 500-599
+    values[500:550] = beyond  # half of the sixth tenth
     counts = [100, 100, 100, 100, 100, 50, 100, 100, 100, 100]
     counts[end] += 50
     psi = population_stability_index(REFERENCE, values, bins=10)
@@ -80,7 +82,7 @@ def test_thirty_percent_of_the_inputs_is_the_retrain_line(moved: int, retrain: b
     """
     names = list(FEATURE_COLUMNS[:moved])
     calm = recent_values(CALM)
-    recent = inputs(calm, dict.fromkeys(names, calm + 1e4))
+    recent = inputs(calm, dict.fromkeys(names, calm + 1e7))
     report = compute_drift(inputs(REFERENCE), recent, DAY)
     assert [f.feature for f in report.features if f.drifted] == names
     assert report.share_drifted == pytest.approx(moved / 13)
