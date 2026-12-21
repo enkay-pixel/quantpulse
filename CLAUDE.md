@@ -49,7 +49,8 @@ buy/sell/allocation advice; keep the "not investment advice" framing intact.
 - `transform/`: dbt project → `analytics` schema (staging views + fct_/dim_ marts,
   incl. fct_track_record's replay-vs-live phase split at first champion promotion)
 - `web/`: React dashboard · `docker/`: images · `alembic/`: migrations ·
-  `tests/`: unit / integration (disposable market_test DB, real dbt build) / dagster
+  `tests/`: unit / integration (a disposable `market_test_<hex>` DB per run, so two runs can
+  overlap; real dbt build) / dagster
 - Model: LightGBM on 13 technical+cross-sectional features, 21d horizon, purged
   walk-forward CV, Optuna(15). Promotion gate compares **IC**, not Sharpe: holdout IC ≥
   champion + a per-market margin (`Exchange.ic_promotion_margin`, 2 sd of a measured seed

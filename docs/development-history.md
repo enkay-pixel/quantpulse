@@ -918,7 +918,8 @@ is saved ([roadmap](roadmap.md#decisions-standing-and-what-would-change-them-202
 ## Testing architecture
 
 559 checks total: 429 pytest (269 unit on synthetic data; 141 integration against a
-disposable `market_test` DB created/migrated/dropped per session, truncated per test —
+disposable DB created/migrated/dropped per session, truncated per test (a shared `market_test`
+until 2026-12-21, then `market_test_<hex>`, one per run, so two runs can overlap) —
 evidence tests seed raw data then run a real `dbt build` in that DB, MLflow registry tests
 use a throwaway sqlite backend; 19 Dagster definition/sensor tests), 66 Vitest
 (components + formatters, empty states, market switcher), 64 dbt tests (60 data + 4
