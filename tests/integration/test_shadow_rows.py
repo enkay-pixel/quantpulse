@@ -10,7 +10,7 @@ from collections.abc import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, make_url, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -71,7 +71,7 @@ def test_model_history_shows_production_and_not_the_shadow(client: TestClient) -
     assert [r["run_type"] for r in rows] == ["train"]
 
 
-def test_an_integration_test_cannot_reach_any_database_but_the_test_one() -> None:
+def test_an_integration_test_cannot_reach_any_database_but_the_test_one(test_db_url: str) -> None:
     """Code that reaches for the default engine must land on the test database.
 
     Integration tests see the real DATABASE_URL, which on a laptop with the stack's .env loaded is
@@ -81,6 +81,9 @@ def test_an_integration_test_cannot_reach_any_database_but_the_test_one() -> Non
     """
     from quantpulse.db.session import get_engine, get_session
 
-    assert get_engine().url.database == "market_test"
+    own = make_url(test_db_url).database
+    assert own is not None
+    assert own.startswith("market_test_")
+    assert get_engine().url.database == own
     with get_session() as session:
-        assert session.get_bind().url.database == "market_test"  # type: ignore[union-attr]
+        assert session.get_bind().url.database == own  # type: ignore[union-attr]

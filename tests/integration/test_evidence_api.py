@@ -1,7 +1,7 @@
 """Evidence endpoints tested against REAL dbt-built marts in the throwaway DB.
 
 The module fixture seeds raw tables (with a promotion mid-way so both phases
-exist) and runs `dbt build` against market_test, then every endpoint is
+exist) and runs `dbt build` against it, then every endpoint is
 exercised over genuine mart output.
 """
 
