@@ -42,7 +42,7 @@ def _build_staging(db_url: str) -> None:
         "DBT_PORT": str(url.port or 5432),
         "POSTGRES_USER": url.username or "quantpulse",
         "POSTGRES_PASSWORD": url.password or "quantpulse",
-        "POSTGRES_DB": url.database or "market_test",
+        "POSTGRES_DB": url.database,
     }
     old = {k: os.environ.get(k) for k in env}
     os.environ.update(env)
