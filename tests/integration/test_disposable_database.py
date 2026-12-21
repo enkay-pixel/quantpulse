@@ -9,12 +9,13 @@ import subprocess
 import sys
 import time
 from collections.abc import Iterator
+from concurrent.futures import Future, ThreadPoolExecutor, wait
 from pathlib import Path
 from uuid import uuid4
 
 import pytest
 from disposable_database import disposable_database
-from sqlalchemy import Connection, NullPool, create_engine, make_url, text
+from sqlalchemy import Connection, Engine, NullPool, create_engine, event, make_url, text
 
 pytestmark = pytest.mark.integration
 
@@ -56,6 +57,35 @@ def test_runs_at_the_same_time_each_keep_their_own_database(
             assert all(_exists(admin, name) for name in names)
         assert [_exists(admin, name) for name in names] == [True, True, False]
     assert [_exists(admin, name) for name in names] == [True, False, False]
+
+
+def test_a_run_starting_while_another_sets_up_leaves_its_database_alone(
+    server: str, admin: Connection
+) -> None:
+    """The worst moment to start: the other run's database exists, but that run is not connected
+    to it yet, so it looks left behind. SQLAlchemy's `do_connect` event fires right there."""
+
+    def second_run() -> None:
+        with disposable_database(server):
+            pass
+
+    second: list[Future[None]] = []
+
+    def start_second(_dialect: object, _record: object, _args: object, params: dict) -> None:
+        if params["dbname"].startswith("market_test_") and not second:
+            second.append(pool.submit(second_run))
+            # Long enough to do the damage if nothing holds it back. When something does, it
+            # waits for this run, so this can't wait for it to finish.
+            wait(second, timeout=2)
+
+    with ThreadPoolExecutor(1) as pool:
+        event.listen(Engine, "do_connect", start_second)
+        try:
+            with disposable_database(server) as url:
+                assert _exists(admin, make_url(url).database)
+        finally:
+            event.remove(Engine, "do_connect", start_second)
+        second[0].result(timeout=30)
 
 
 def test_a_run_that_fails_still_drops_its_database(server: str, admin: Connection) -> None:
