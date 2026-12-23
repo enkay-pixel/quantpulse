@@ -139,29 +139,34 @@ def test_known_by_keeps_only_the_rows_stored_by_then(seeded: Engine) -> None:
     assert load_price_bars(seeded, exchange="XNYS")["date"].max() == DATES[-1]
 
 
-def test_a_missing_session_lets_later_bars_add_rows_before_the_cut(seeded: Engine) -> None:
-    """Why the shadow scorer refits on `known_by` rather than on today's frame cut at the holdout
-    end. Labels count rows, so a ticker missing a session labels its late rows from a bar one
-    session further on. Here AAA misses one session, and its row 21 sessions before the last bar
-    a past fit could see had no label then; today it has one, so a cut at that date keeps a row
-    the fit never trained on. BBB, with no gap, is the same either way."""
+def test_a_missing_session_lets_no_later_bar_add_rows_before_the_cut(seeded: Engine) -> None:
+    """A gap does not move a label's end date (docs/specs/trading-calendar.md, P7). AAA misses one
+    session. Its label 21 sessions before the last session a past fit could see ends on that
+    session, so it existed then, and the bar stored later gives AAA no label it did not have:
+    a cut at that date holds the same rows from both frames. Until features and labels counted
+    sessions, AAA's label ended one stored bar further on, and a cut of today's frame kept a row
+    the past fit never trained on."""
     from sqlalchemy import text
 
+    from quantpulse.data.calendar import trading_days
     from quantpulse.ml.fixed_defaults import truncate_panel
 
-    last_seen, row, gap = 87, 66, 75  # indexes into DATES; 87 - 21 = 66, and 75 lies between
+    days = trading_days(DATES[0], DATES[-1], "XNYS")
+    last_seen, row, gap = 84, 63, 72  # indexes into days; 84 - 21 = 63, and 72 lies between
+    assert last_seen + 1 == len(days) - 1, "exactly one session is stored late"
     with seeded.begin() as conn:
-        conn.execute(
-            text("DELETE FROM prices WHERE ticker = 'AAA' AND date = :d"), {"d": DATES[gap]}
+        deleted = conn.execute(
+            text("DELETE FROM prices WHERE ticker = 'AAA' AND date = :d"), {"d": days[gap]}
         )
-    _stored_after_cutoff(seeded, DATES[last_seen + 1])
+    assert deleted.rowcount == 1
+    _stored_after_cutoff(seeded, days[last_seen + 1])
     cfg = TrainConfig(horizon_days=21)
-    cut = str(DATES[row])
+    cut = str(days[row])
     then = truncate_panel(build_dataset(seeded, cfg, "XNYS", known_by=CUTOFF), cut)
     today = truncate_panel(build_dataset(seeded, cfg, "XNYS"), cut)
 
-    def has(frame: pd.DataFrame, ticker: str) -> bool:
-        return bool(((frame["ticker"] == ticker) & (frame["date"] == DATES[row])).any())
+    def rows(frame: pd.DataFrame) -> list[tuple[str, dt.date]]:
+        return sorted(zip(frame["ticker"], frame["date"], strict=True))
 
-    assert has(today, "AAA") and not has(then, "AAA")
-    assert has(today, "BBB") and has(then, "BBB")
+    assert rows(today) == rows(then)
+    assert rows(then) == [("AAA", days[row]), ("BBB", days[row])]
