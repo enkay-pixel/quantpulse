@@ -1239,6 +1239,7 @@ def freshness(session: SessionDep, exchange: ExchangeDep) -> schemas.FreshnessOu
     """How up to date each stage of the pipeline is for one market: prices, model inputs,
     forecasts and the paper book."""
     from quantpulse.db import Feature
+    from quantpulse.features.engineering import FEATURE_VERSION
 
     # Each stage is scoped: an unscoped max() would show NYSE's dates while a JSE view is
     # on screen, which reads as "this market is up to date" when it may not be.
@@ -1248,7 +1249,9 @@ def freshness(session: SessionDep, exchange: ExchangeDep) -> schemas.FreshnessOu
             select(func.max(Price.date)).where(Price.ticker.in_(members))
         ),
         latest_feature_date=session.scalar(
-            select(func.max(Feature.date)).where(Feature.ticker.in_(members))
+            select(func.max(Feature.date)).where(
+                Feature.ticker.in_(members), Feature.feature_version == FEATURE_VERSION
+            )
         ),
         latest_prediction_date=session.scalar(
             select(func.max(Prediction.date)).where(Prediction.ticker.in_(members))

@@ -337,9 +337,9 @@ def ticker_gap_days(expected: list[dt.date], exchange: str = DEFAULT_EXCHANGE) -
     Coverage cannot see this. A session counts as ingested once the floor share of the
     universe has arrived, and the scheduled ingest fetches only its own day, so the tickers
     that did not arrive are never asked for again. That costs more than the missing rows:
-    features and labels shift by row, so a missing day stretches those tickers' returns
-    across the gap. The market's benchmark is one such ticker, and its absence also drops
-    the whole day from the marts that join on it.
+    a missing day leaves out those tickers' feature rows on it and 1, 5, 21 and 63 sessions later,
+    so they are not scored on those days. The market's benchmark is one such ticker, and its absence
+    also drops the whole day from the marts that join on it.
 
     Considers only sessions the market actually ingested. A day with no data at all belongs
     to `missing_trading_days`; requesting it here as well would spend the session's retry

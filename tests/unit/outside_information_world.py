@@ -43,7 +43,7 @@ from unittest import mock
 import numpy as np
 import pandas as pd
 
-from quantpulse.data.calendar import EXCHANGES
+from quantpulse.data.calendar import EXCHANGES, trading_days
 from quantpulse.features.engineering import (
     build_training_frame,
     compute_features,
@@ -238,6 +238,21 @@ def business_days(n_before: int, n_after: int = 0, end: dt.date = AS_OF) -> list
     return before + after
 
 
+def market_days(code: str, n_before: int, n_after: int = 0, end: dt.date = AS_OF) -> list[dt.date]:
+    """`n_before` of a market's trading days ending on `end`, then `n_after` after it.
+
+    Features and labels count trading days (docs/specs/trading-calendar.md), so a bar on a
+    weekday the market was closed would give no row.
+    """
+    before = trading_days(end - dt.timedelta(days=2 * n_before + 30), end, code)
+    after = trading_days(
+        end + dt.timedelta(days=1), end + dt.timedelta(days=2 * n_after + 30), code
+    )
+    days = before[len(before) - n_before :] + after[:n_after]
+    assert len(days) == n_before + n_after and days[n_before - 1] == end
+    return days
+
+
 @dataclass(frozen=True)
 class World:
     bars: pd.DataFrame  # as load_price_bars returns them, every market, past as_of too
@@ -297,9 +312,9 @@ def make_world(
 ) -> World:
     """Markets with `sessions[code]` sessions up to as_of and `after` more past it.
 
-    Every ticker trades every session. Stock `i` of a market has page views growing by
-    `0.001 + 0.0015 i` a day, so its attention value, and so its rank, rises with `i` on every
-    date. Benchmarks have no article, so no attention value.
+    Sessions are the market's own trading days, and every ticker trades on each of them. Stock `i`
+    of a market has page views growing by `0.001 + 0.0015 i` a day, so its attention value, and so
+    its rank, rises with `i` on every date. Benchmarks have no article, so no attention value.
     """
     rng = np.random.default_rng(seed)
     bar_frames, view_frames = [], []
@@ -307,7 +322,7 @@ def make_world(
     true_rank: dict[str, float] = {}
     first_day = AS_OF
     for code, n in sessions.items():
-        days = business_days(n, after)
+        days = market_days(code, n, after)
         first_day = min(first_day, days[0])
         stocks = tuple(f"{code}{i}" for i in range(n_stocks))
         tickers[code] = (EXCHANGES[code].benchmark, *stocks)

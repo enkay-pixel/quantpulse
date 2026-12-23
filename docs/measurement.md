@@ -111,12 +111,17 @@ unread if it fails with no defect found.
 ### Refit a past model on the bars it saw, not on today's cut at a date
 
 A model fitted on a past day is reproduced from the rows stored by then (`build_dataset(...,
-known_by=...)`), not from today's frame cut at its holdout end. The two differ before the cut:
-labels count rows, so a ticker missing a session labels its last rows from bars stored after the
-fit, and those rows enter today's frame. The shadow scorer lost two weeks this way before it was
-fixed, and studies that roll origins by cutting today's frame carry the same handful of extra rows
-per origin; build each origin's panel from the bars up to its date, as the learning-rate study for
-London did.
+known_by=...)`), not from today's frame cut at its holdout end. The two differ before the cut: a bar
+stored after the fit restores the feature rows and labels its absence had left out, and changes the
+ranks of every other ticker on those dates, so today's frame trains on rows the model never saw.
+Build each origin's panel from the bars stored by its date.
+
+Until features and labels moved to the trading calendar ([spec](specs/trading-calendar.md), feature
+version `v2`), there was a second cause: labels counted rows, so a ticker missing a session labelled
+its last rows from bars stored after the fit. The shadow scorer lost two weeks this way before it was
+fixed, and studies that rolled origins by cutting that day's frame carry the same handful of extra
+rows per origin; the learning-rate study for London, which built each panel from the bars up to its
+date, does not. A model fitted under `v1` cannot be refitted exactly with today's code at all.
 
 ### Fix the decision rule before the run, where the merge cannot erase it
 

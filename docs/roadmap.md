@@ -469,10 +469,14 @@ ignore stays, with this reason. *Reopen when the verdict is saved (about 2026-12
    the same command with a later `--as-of` separates a standing premium from volatility that
    happened to fall. IV rank and IV-change signals wait for ~250 snapshot days (mid-2027), as the
    standing decision says.
-6. **January 2027, after the shadow verdict:** act on it per market, then build features and
-   labels on the session calendar instead of by row. A missing ticker-day currently stretches
-   that ticker's returns and labels across the gap; fixing it changes past training data, which
-   is why it waits for the verdict.
+6. **January 2027, after the shadow verdict:** act on it per market. The second half of this item,
+   features and labels on the session calendar instead of by row, is **done** (PR #250,
+   [spec](specs/trading-calendar.md)): a "21-day" return covers exactly 21 trading days of the
+   stock's market, a missing price is never filled in, and a row whose exact start or end day is
+   missing is left out. Measured on the stored bars of 2026-12-23, 278 of 596,340 feature rows and
+   135 of 607,722 labels go, and 15,539 rows and 2,671 labels change, no label by more than 0.092.
+   It changes past training data, which is why it waited for the verdict. The new rows are stored as
+   feature version `v2`; the `v1` rows stay but nothing reads them.
 7. **Model improvements** — only once live evidence justifies them: richer features
    (fundamentals, cross-asset), alternative targets, or an ensemble. Measure first.
    The first measurement is pre-registered: [outside information](specs/outside-information.md)

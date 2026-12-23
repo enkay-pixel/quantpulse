@@ -175,6 +175,10 @@ this: every run reported health only. This is the engineering repair rule 3 prov
 itself is unchanged. Evidence: `~/quantpulse-experiments/m12-london/` (`panel_diff.py`,
 `shadow-xnys-numpy-2.5.3.log`, `shadow-after-fix-2026-10-20.log`).
 
+*Note, 2026-12-23:* "labels count rows" describes the code this run was made with. Features and labels
+count trading sessions since [PR #250](../specs/trading-calendar.md), which merges only once this
+run's verdict is read and saved, so nothing on this page was measured with it.
+
 ## Results
 
 Not yet measured.
