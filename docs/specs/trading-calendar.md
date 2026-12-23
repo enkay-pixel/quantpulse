@@ -71,9 +71,10 @@ left out by the two-thirds minimum.
   1e-9. For `volume_z_21` it is 1e-6 where the window's spread is at least 0.001. Below that, rounding
   is divided by a number near 0, so the value need only be finite, and within 0.001 of 0 when all the
   window's volumes are equal. In the stored bars, every window below 0.001 holds only zero volumes.
-  All this is for closes that stay within 100 times of each other over 64 sessions. The widest
-  stored is 14.55 times. For `vol_21` and `vol_63` it is also for windows whose spread is 0 or at
-  least 0.01; today's rolling result is less exact between those after a large jump.
+  All this is for closes that stay within 15 times of each other over 64 sessions and, for `vol_21`
+  and `vol_63`, for windows whose spread is 0 or at least 0.001. Every stored window is inside both:
+  the widest closes are 14.55 times apart, and the smallest spread above 0 is 0.0016 over 21
+  sessions and 0.0027 over 63.
 
 ## Properties
 
