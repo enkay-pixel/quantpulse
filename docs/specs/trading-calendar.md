@@ -9,7 +9,7 @@ Source: [the roadmap](../roadmap.md), "Next" item 6, "build features and labels 
 calendar instead of by row. A missing ticker-day currently stretches that ticker's returns and labels
 across the gap", and [ADR 0006](../adr/0006-price-data-is-filled-not-rewritten.md),
 "Building them on the session calendar instead changes past training data and is deferred until the
-shadow window closes". Four decisions, all 2026-12-23:
+shadow window closes". Five decisions, all 2026-12-23:
 
 1. **A missing day is a gap.** It is not filled with a price, and nothing is measured across it as if
    it were one day. Decided by the user.
@@ -21,6 +21,11 @@ shadow window closes". Four decisions, all 2026-12-23:
    their window, so that a long suspension cannot give a spread measured from a handful of days.
 4. **The feature version becomes `v2`.** The nightly refresh adds and updates rows but never deletes
    one, so under `v1` the rows this spec leaves out would still be scored and read by drift.
+5. **A stock left unscored because of a gap is listed, not reported as a fault** (P19). Of the 53
+   missing days, 29 are since 2026-07-18, and seven New York stocks missed 2026-08-04 together. Under
+   decision 3 the check that allows one unscored stock would have failed on 14 of New York's 110
+   sessions since then and 3 of London's 111, with nothing to repair, and a check that is often red
+   hides the night it matters.
 
 ## What is stored today
 
@@ -35,7 +40,7 @@ Under this spec, against today:
 
 | Market | Feature rows today | Left out | Changed | Labels today | Left out | Changed | Largest label change |
 |---|---|---|---|---|---|---|---|
-| XNYS | 109,633 | 60 | 2,572 | 111,733 | 17 | 304 | 0.070 |
+| XNYS | 109,633 | 60 | 2,572 | 111,733 | 17 | 304 | 0.069 |
 | XJSE | 61,115 | 20 | 961 | 62,333 | 5 | 79 | 0.092 |
 | XLON | 90,418 | 104 | 6,205 | 92,140 | 28 | 537 | 0.081 |
 | XETR | 90,937 | 45 | 2,816 | 92,659 | 42 | 864 | 0.090 |
@@ -64,8 +69,13 @@ left out by the two-thirds minimum.
   not missing. Its **minimum** is two thirds of `w`: 14 for 21 and 42 for 63.
 - **Mean** and **spread** of a window: the mean and the sample standard deviation (divisor: number of
   values minus 1) of its values. Both are missing when it has fewer values than its minimum, and when
-  the window starts before the ticker's first value, so that a new listing waits for a full window as
-  it does today.
+  the window starts before the ticker could have a full one: before its first bar for closes and
+  volumes, before the session after its first bar for `ret_1`. So a new listing waits for a full
+  window, as it does today, and a day missing soon after its first bar does not lengthen the wait.
+- **Tolerance**: values match these definitions, and today's values where P11 compares them, within
+  1e-9. For `volume_z_21` it is 1e-6 where the window's spread is at least 0.001. Below that, rounding
+  is divided by a number near 0, so the value need only be finite, and within 0.001 of 0 when all the
+  window's volumes are equal. In the stored bars, every window below 0.001 holds only zero volumes.
 
 ## Properties
 
@@ -110,8 +120,8 @@ Sessions:
 No change where there is no gap, and no view of the future:
 
 - **P11.** When every ticker has a bar on every session from its first bar to its last, and every
-  date is a session, both functions return what they return today: the same rows, with values within
-  1e-9 (1e-6 for `volume_z_21`, whose divisor can be near 0).
+  date is a session, both functions return what they return today: the same rows, with the same values
+  within the tolerance.
 - **P12.** Features on session `k` depend on no bar after `s[k]`: cutting the frame after `s[k]`
   leaves every feature row up to `s[k]` as it was.
 - **P13.** Removing one bar of one ticker, on a date where another ticker of its market has one,
@@ -132,12 +142,24 @@ Storage:
 - **P16.** `FEATURE_VERSION` is `"v2"`. `FEATURE_COLUMNS` and `feature_columns_for` are unchanged.
 - **P17.** `refresh_features` with `v2` stores the rows of P1–P6 for every market with active
   listings, and leaves every stored `v1` row as it was.
-- **P18.** Every production reader of stored features reads only `FEATURE_VERSION` rows. Four do not
-  filter today: the API's `latest_feature_date`, the feature date in `quantpulse status`, and the
-  two queries behind the `predictions_are_current` check. With a stored `v1` row newer than every
+- **P18.** Every production reader of stored features reads only `FEATURE_VERSION` rows. Five do not
+  filter today: the API's `latest_feature_date`, the feature date in `quantpulse status`, the two
+  queries behind the `predictions_are_current` check, and the feature date printed by
+  `scripts/check-daily-pipeline.sh`, which takes the version from the package rather than a copy of
+  it. With a stored `v1` row newer than every
   `v2` row, or on a date without `v2` rows, each gives the answer it gives without that row.
   A market with predictions and no `v2` rows is reported by `predictions_are_current` as stale; the
   check does not raise.
+
+Monitoring:
+
+- **P19.** `predictions_cover_priced_listings` does not count, towards the one unscored listing it
+  allows, a listing that a gap explains. A gap explains a listing on session `k` when, for `n` equal
+  to 1, 5, 21 or 63, `s[k − n]` is after the listing's first bar and the listing has no bar there.
+  The check lists those apart, as `<exchange>/unscored_after_gap`, and
+  `<exchange>/unscored_listings` counts the rest. Everything else about the check is unchanged: a
+  listing whose bar arrived after scoring, or that is too new to have features, still counts unless
+  a gap explains it too.
 
 ## Interface
 
@@ -191,8 +213,8 @@ than 14, and the row is left out.
 
 ## Existing tests that change
 
-Checked on 2026-12-23 by running the unit tests, and the integration tests that build features,
-against a throwaway version of these rules. Everything else passed. Each change is made with the
+Checked on 2026-12-23 by running the unit, Dagster and integration tests against a throwaway version
+of P1–P16. Everything else passed. Each change is made with the
 spec's tests, before any code, in its own commit, and no other existing test changes:
 
 - `tests/unit/test_spec_outside_information.py::test_p1_feature_set_is_todays`: `"v1"` becomes
@@ -206,7 +228,7 @@ spec's tests, before any code, in its own commit, and no other existing test cha
 
 ## Docs that change with the code
 
-Each of these says that features or labels count rows:
+Each of these describes what changes here, most of them that features or labels count rows:
 
 - `docs/adr/0006-price-data-is-filled-not-rewritten.md`, "Consequences": a dated note that it
   is done, with a link here;
@@ -215,6 +237,8 @@ Each of these says that features or labels count rows:
   `CLAUDE.md`. The rule stands. The reason becomes a bar stored late, which adds rows and changes
   ranks before the cut, and the row-counting case becomes history;
 - `docs/findings/shadow-run.md`: a dated note only, since the finding describes what happened;
+- `docs/architecture.md` and `docs/runbook.md`, on `predictions_cover_priced_listings`: a stock that
+  a gap explains is listed apart (P19);
 - the docstrings of `ml/shadow_forward.py` and `catchup.ticker_gap_days`, and the module docstring of
   `tests/unit/test_catchup_ticker_gaps.py`.
 
@@ -231,7 +255,9 @@ on, and this changes them.
 - The next Saturday retrain is the first on the new panel. The gate re-scores each champion on the
   same new holdout, so the comparison stays fair. Today's champions were fitted on the old features,
   which have the same names and the same definitions except around gaps.
-- Past figures are not recomputed. A model fitted before the merge no longer refits exactly.
+- Past figures are not recomputed. A model fitted before the merge no longer refits exactly, and
+  `quantpulse champion-forward` will probably report its holdout as not reproduced, because it
+  rebuilds features from prices and allows 1e-6. That is expected, not a fault.
 
 ## Out of scope
 
@@ -244,8 +270,10 @@ on, and this changes them.
   sessions on should go. The refresh does not delete them. Training is unaffected, since it computes
   its rows afresh.
 - **Scoring a stock that has no feature row.** It is not scored that day, as today during its first
-  63 sessions, and the daily book holds nothing in it. `predictions_cover_priced_listings` still
-  reports a session that leaves out more than one such stock.
+  63 sessions, and the daily book holds nothing in it. Giving the model a blank instead would be a
+  guess: a model trained without blanks reads one as a fixed value, not as unknown.
+- **`quantpulse status` and the late-bars re-score**, which still name every unscored listing with a
+  bar, gap or not. The re-score stops after one pass that changes nothing.
 - **Returns outside the model's features and labels**: the paper books, the dbt marts and
   `quantpulse` queries that step over stored rows.
 - **The finished outside-information study** (`features/outside.py`, `ml/outside_information.py`),
