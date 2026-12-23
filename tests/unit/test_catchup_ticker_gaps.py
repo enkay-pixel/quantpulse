@@ -4,8 +4,9 @@ until a model has been trained on it.
 Coverage cannot see this gap: a session counts as ingested once the floor share of the universe
 has arrived, and the scheduled ingest fetches only its own day, so the tickers that did not
 arrive are never asked for again. The benchmark is the sharpest case — the marts inner-join it,
-so its absence deletes the whole day from them — but any ticker missing a day also stretches its
-returns and labels across the gap, because features shift by row.
+so its absence deletes the whole day from them — but any ticker missing a day also loses its
+feature rows on that day and 1, 5, 21 and 63 sessions later, and its labels that start or end on
+that day, because a missing price is never filled in.
 
 Three bounds are load-bearing. The eligibility window, because the vendor may never publish a
 bar and the retry must expire on its own. The training cut-off, because a session a retrain has
