@@ -76,6 +76,7 @@ CAL_ERR=$(mktemp)
 EXPECTED=$(docker compose exec -T dagster-daemon python -c '
 import datetime as dt
 from quantpulse.data.calendar import EXCHANGES, is_post_close, is_trading_day, last_trading_day, market_today
+from quantpulse.features.engineering import FEATURE_VERSION
 from quantpulse.orchestration.catchup import ingest_overdue, process_overdue
 for code in sorted(EXCHANGES):
     day = market_today(code)
@@ -84,7 +85,8 @@ for code in sorted(EXCHANGES):
         day = last_trading_day(day - dt.timedelta(days=1), code)
     # Features are owed only once the cross-market schedule has had its turn for that day.
     proc = day if process_overdue(day) else last_trading_day(day - dt.timedelta(days=1), code)
-    print(f"{code} {day} {proc}")
+    # Rows of older feature versions stay stored, so the query below needs the current one.
+    print(f"{code} {day} {proc} {FEATURE_VERSION}")
 ' 2>"$CAL_ERR" | tr -d '\r')
 
 if [ -z "$EXPECTED" ]; then
@@ -111,7 +113,7 @@ fi
 rm -f "$CAL_ERR"
 
 printf '%s daily pipeline:\n' "$(stamp)"
-while read -r code expected proc_expected; do
+while read -r code expected proc_expected version; do
     [ -n "${code:-}" ] || continue
     # predictions carries no exchange column, so every stage scopes through universe. An
     # unscoped max() here would report whichever market ingested last for both of them.
@@ -119,7 +121,8 @@ while read -r code expected proc_expected; do
         SELECT coalesce((SELECT max(p.date)::text FROM prices p JOIN universe u
                          ON u.ticker=p.ticker AND u.exchange='$code'),'none')||'|'||
                coalesce((SELECT max(f.date)::text FROM features f JOIN universe u
-                         ON u.ticker=f.ticker AND u.exchange='$code'),'none')||'|'||
+                         ON u.ticker=f.ticker AND u.exchange='$code'
+                         WHERE f.feature_version='$version'),'none')||'|'||
                coalesce((SELECT max(pr.date)::text FROM predictions pr JOIN universe u
                          ON u.ticker=pr.ticker AND u.exchange='$code'),'none')||'|'||
                coalesce((SELECT max(pr.model_version) FROM predictions pr JOIN universe u

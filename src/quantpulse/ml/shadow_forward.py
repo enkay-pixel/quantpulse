@@ -169,10 +169,10 @@ def score_week(
 
     `trained_on` is the frame built from the bars stored when the retrain ran, and the refit is cut
     from it rather than from today's `full`, which is used only for the forward window. The two
-    differ even before the holdout end: labels count rows, so for a ticker missing a session the
-    label of a row near the end reaches a bar stored after the retrain. That row had no label when
-    the model was fitted and has one now, and a refit including it is a different model. Cutting
-    today's frame lost two weeks this way, each as soon as later bars arrived.
+    differ even before the holdout end: a bar stored after the retrain restores the rows its absence
+    had left out and changes the ranks on those dates, and a refit including them is a different
+    model. Cutting today's frame lost two weeks while labels still counted rows (before feature
+    version `v2`), because a ticker missing a session then labelled its last rows from later bars.
     """
     from quantpulse.ml.training import (
         HOLDOUT_FRACTION,

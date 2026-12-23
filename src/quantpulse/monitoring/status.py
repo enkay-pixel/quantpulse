@@ -64,6 +64,7 @@ def expected_session(exchange: str) -> dt.date:
 
 def market_status(engine: Engine, exchange: str) -> MarketStatus:
     from quantpulse.data.universe import listed_count
+    from quantpulse.features.engineering import FEATURE_VERSION
     from quantpulse.ml.shadow_forward import SCHEDULE_ZONE, due, saturdays
     from quantpulse.orchestration.catchup import (
         latest_training_day,
@@ -83,9 +84,9 @@ def market_status(engine: Engine, exchange: str) -> MarketStatus:
         features = conn.execute(
             text(
                 "SELECT max(f.date) FROM features f JOIN universe u USING (ticker) "
-                "WHERE u.exchange = :ex"
+                "WHERE u.exchange = :ex AND f.feature_version = :version"
             ),
-            params,
+            {**params, "version": FEATURE_VERSION},
         ).scalar()
         pred = conn.execute(
             text(

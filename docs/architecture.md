@@ -246,7 +246,8 @@ local-first platform actually hits:
   while the stack is up, and this runs on a laptop that sleeps. A session that landed but is
   **missing particular tickers** is re-requested too, which coverage cannot detect (a few
   tickers barely move the ratio) — for the benchmark that deletes the whole day from the CAPM
-  marts, and for any ticker it stretches its features across the gap. That retry is
+  marts, and for any ticker it leaves out the feature rows and labels that start or end on the
+  missing day ([spec](specs/trading-calendar.md)). That retry is
   fill-only (just the missing tickers, never overwriting a stored bar), expires after five
   sessions, and stops once a training run has used the session (its bars were stored before
   the run was created), per

@@ -61,3 +61,7 @@ the coverage floor whenever it can, because a missing day costs more than a lost
 - Features and labels still shift by row, so a missing ticker-day stretches that ticker's returns
   across the gap. Building them on the session calendar instead changes past training data and is
   deferred until the shadow window closes.
+  *Done, 2026-12-23 (PR #250, merged only after the shadow verdict was read):* features and labels
+  count the market's trading sessions, a missing day is a gap that nothing is measured across, and a
+  row whose exact start or end day is missing is left out
+  ([spec](../specs/trading-calendar.md)).
