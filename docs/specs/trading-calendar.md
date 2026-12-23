@@ -9,7 +9,7 @@ Source: [the roadmap](../roadmap.md), "Next" item 6, "build features and labels 
 calendar instead of by row. A missing ticker-day currently stretches that ticker's returns and labels
 across the gap", and [ADR 0006](../adr/0006-price-data-is-filled-not-rewritten.md),
 "Building them on the session calendar instead changes past training data and is deferred until the
-shadow window closes". Five decisions, all 2026-12-23:
+shadow window closes". Four decisions, all 2026-12-23, and a fifth that waits for the owner:
 
 1. **A missing day is a gap.** It is not filled with a price, and nothing is measured across it as if
    it were one day. Decided by the user.
@@ -21,11 +21,15 @@ shadow window closes". Five decisions, all 2026-12-23:
    their window, so that a long suspension cannot give a spread measured from a handful of days.
 4. **The feature version becomes `v2`.** The nightly refresh adds and updates rows but never deletes
    one, so under `v1` the rows this spec leaves out would still be scored and read by drift.
-5. **A stock left unscored because of a gap is listed, not reported as a fault** (P19). Of the 53
-   missing days, 29 are since 2026-07-18, and seven New York stocks missed 2026-08-04 together. Under
-   decision 3 the check that allows one unscored stock would have failed on 14 of New York's 110
-   sessions since then and 3 of London's 111, with nothing to repair, and a check that is often red
-   hides the night it matters.
+5. **A stock left unscored because of a gap is listed, not reported as a fault, while at least 80%
+   of the market is scored** (P19). Of the 53 missing days, 29 are since 2026-07-18, and seven New
+   York stocks missed 2026-08-04 together. Under decision 3 the check that allows one unscored stock
+   would have failed on 14 of New York's 110 sessions since then and 3 of London's 111. Scoring can't
+   repair those, unless the missing bar still arrives, and a check that is often red hides the night
+   it matters. The 80% keeps a night on which much of the market is lost red, whatever the reason. It
+   is the share below which catch-up already calls a session thin, and no stored session's gaps go
+   below it: the lowest are 34 of 41 in London and 43 of 50 in New York. **Not decided yet:** see
+   "Open questions".
 
 ## What is stored today
 
@@ -76,6 +80,8 @@ left out by the two-thirds minimum.
   1e-9. For `volume_z_21` it is 1e-6 where the window's spread is at least 0.001. Below that, rounding
   is divided by a number near 0, so the value need only be finite, and within 0.001 of 0 when all the
   window's volumes are equal. In the stored bars, every window below 0.001 holds only zero volumes.
+  All this is for closes that stay within 100 times of each other over 64 sessions. The widest
+  stored is 14.5 times.
 
 ## Properties
 
@@ -153,13 +159,19 @@ Storage:
 
 Monitoring:
 
-- **P19.** `predictions_cover_priced_listings` does not count, towards the one unscored listing it
-  allows, a listing that a gap explains. A gap explains a listing on session `k` when, for `n` equal
-  to 1, 5, 21 or 63, `s[k − n]` is after the listing's first bar and the listing has no bar there.
-  The check lists those apart, as `<exchange>/unscored_after_gap`, and
-  `<exchange>/unscored_listings` counts the rest. Everything else about the check is unchanged: a
-  listing whose bar arrived after scoring, or that is too new to have features, still counts unless
-  a gap explains it too.
+- **P19.** `predictions_cover_priced_listings` fails when, for some market's newest scored session,
+  either of these holds, and passes otherwise:
+  - more than one listing that had a bar was not scored and no gap explains it (the allowance of one
+    is today's);
+  - fewer than 80% (`catchup.MIN_COVERAGE`) of the listings that had a bar were scored, whatever the
+    reason. Exactly 80% passes.
+
+  A gap explains a listing on session `k` when, for `n` equal to 1, 5, 21 or 63, `s[k − n]` is after
+  the listing's first bar and the listing has no bar there, as stored when the check runs. For each
+  market it looks at, `<exchange>/unscored_after_gap` holds the tickers of the unscored listings a
+  gap explains, sorted, and an empty list when there are none. `<exchange>/unscored_listings` stays
+  a number and counts the others. A market that fails has its entry in `short`, as today, and the entry
+  says how many listings were scored and how many had a bar.
 
 ## Interface
 
@@ -238,7 +250,9 @@ Each of these describes what changes here, most of them that features or labels 
   ranks before the cut, and the row-counting case becomes history;
 - `docs/findings/shadow-run.md`: a dated note only, since the finding describes what happened;
 - `docs/architecture.md` and `docs/runbook.md`, on `predictions_cover_priced_listings`: a stock that
-  a gap explains is listed apart (P19);
+  a gap explains is listed apart, and under 80% scored fails (P19);
+- `docs/findings/partial-cross-sections.md`, on its third fix: a dated note that a stock a gap explains
+  no longer counts towards the one allowed (P19);
 - the docstrings of `ml/shadow_forward.py` and `catchup.ticker_gap_days`, and the module docstring of
   `tests/unit/test_catchup_ticker_gaps.py`.
 
@@ -283,4 +297,7 @@ on, and this changes them.
 
 ## Open questions
 
-None.
+One, and only P19 depends on it. The owner chose on 2026-10-24 that any market short by more than
+one name is reported ([finding](../findings/partial-cross-sections.md), third fix). P19 makes an
+exception to that, so it waits for the owner's yes. Without it P19 and decision 5 are dropped, the
+check stays as it is, and P1–P18 do not change.
