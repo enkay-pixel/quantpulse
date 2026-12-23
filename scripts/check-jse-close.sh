@@ -108,11 +108,12 @@ for pair in "XJSE:STX40.JO" "XNYS:SPY"; do
           SELECT 1 FROM prices b WHERE b.ticker = '$bench' AND b.date = s.d);")
     [ -n "$gaps" ] && problems+=("$ex benchmark $bench missing: $gaps")
 
-    # 2b. Every other ticker the same way. Missing tickers skew the features around the gap,
-    #     which shift by row, not by session. The sensor fills a session above the floor only
-    #     until a training run has used it, after which it is left as trained on; each line says
-    #     which applies. Only tickers already trading before the day count, so a new listing is
-    #     not a gap; the benchmark is left to the check above.
+    # 2b. Every other ticker the same way. A missing price is never filled in, so the
+    #     ticker loses its feature rows on that day and 1, 5, 21 and 63 sessions later, and its
+    #     labels that start or end on it. The sensor fills a session above the floor only until a
+    #     training run has used it, after which it is left as trained on; each line says which
+    #     applies. Only tickers already trading before the day count, so a new listing is not a
+    #     gap; the benchmark is left to the check above.
     trained="$(trained_through "$ex")"
     while IFS='|' read -r day covered universe missing tickers; do
         [ -n "${day:-}" ] || continue
