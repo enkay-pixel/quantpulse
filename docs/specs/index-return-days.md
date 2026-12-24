@@ -18,8 +18,8 @@ record.
 
 Decided 2026-12-24: the index moves to the book's dates, not the other way round. The book's dates
 are the days its positions were formed on; the phases, the track record and every other mart use
-them. Undo: revert the change and run `dbt build`; nothing stored outside the `analytics` schema
-changes.
+them. Undo: revert the change, run `dbt build` and redeploy the API and the dashboard. Nothing
+stored outside the `analytics` schema changes.
 
 ## Terms
 
@@ -117,11 +117,19 @@ and read the two marts and the two endpoints.
 
 ## Tests that change
 
-`tests/integration/test_evidence_api.py`: its last book day is also its last price day, which cannot
-happen in the real book, and by P3 that day would have no row. The fixture gains one more price day
-for both tickers after the last book day, continuing the same closes, and no book row or prediction
-on it. `test_equity_curve_gains_phase_and_benchmark` then expects the first `benchmark_equity` to be
-502/501, not 1.0, and the last 511/501, not 510/501.
+All in `tests/integration/test_evidence_api.py`. Its last book day is also its last price day,
+which cannot happen in the real book, and by P3 that day would have no row. The fixture gains one
+more price day for both tickers, the next business day after the last book day (Mon 2024-07-15),
+continuing the same closes, and no book row or prediction on it. Three tests follow from that:
+
+- `test_equity_curve_gains_phase_and_benchmark`: the first `benchmark_equity` is 502/501, not 1.0,
+  and the last 511/501, not 510/501.
+- `test_positions_with_context`: AAPL's `latest_close` is 111, not 110, because the endpoint takes
+  the newest price date.
+- `test_positions_price_lookup_ignores_other_markets`: the other market's price goes on a date
+  later than the fixture's last price day. Today it goes on Mon 2024-07-15, which would now be the
+  same day, and the test would pass without testing anything. It must fail when the lookup's
+  `max(Price.date)` is put back to cover every market.
 
 ## Docs and text that change with the code
 
@@ -142,10 +150,20 @@ on it. `test_equity_curve_gains_phase_and_benchmark` then expects the first `ben
   market-neutrality or that the book is "built to be market-neutral". It is built with equal money
   long and short, and beta measures what market exposure is left. The screenshots stay, with a
   sentence saying their beta, alpha and information ratio predate this correction.
-- `docs/roadmap.md`: a dated correction in two places; the old figures stay as what was published then.
-  Beside "Beta near zero and R² near 0.006 confirm the books are market-neutral as designed", E5's
-  live betas. Beside the daily book's replay alpha of +4.74%: it is +0.1% (t 0.02, not 1.22), with
-  beta 0.35, not −0.05, R² 0.36, not 0.007, and an information ratio of −0.50, not −0.34.
+- `docs/roadmap.md`: a dated correction in three places; the old figures stay as what was published
+  then.
+- The live table to 2026-10-12, and "Beta near zero and R² near 0.006 confirm the books are
+    market-neutral as designed" under it. Its beta, R², alpha, t and information ratio all used the
+    wrong day. On today's stored data, which also has the transaction taxes added since, they are,
+    to that date: New York 0.33, 0.10, +12.0% ± 22.2%, 0.54 and 0.08; Johannesburg 0.28, 0.28,
+    −13.7% ± 14.4%, −0.95 and −1.55. So Johannesburg's alpha changes sign from the published +2.5%,
+    and neither passes |t| = 2.
+  - The daily book's replay alpha of +4.74%: it is +0.1% (t 0.02, not 1.22), with beta 0.35, not
+    −0.05, R² 0.36, not 0.007, and an information ratio of −0.50, not −0.34.
+  - The reviews of the Johannesburg model (alpha t +0.15, +0.05 and −0.39): they used the old dating.
+    The corrected t was still inside 2, −0.95 to 2026-10-12 and −1.25 to 2026-10-26, so the trigger
+    would not have fired on either date. `configs/decisions.yaml` keeps its conditions and its
+    note.
 - `docs/architecture.md`, "Measuring skill vs market exposure": which days the two returns cover, and
   that equal money long and short is not the same as no market exposure.
 - `docs/data-dictionary.md`, `transform/models/marts/schema.yml` and the header comments of both
