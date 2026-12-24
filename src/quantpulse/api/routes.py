@@ -468,11 +468,14 @@ def equity_curve(session: SessionDep, exchange: ExchangeDep) -> schemas.EquityCu
         return schemas.EquityCurve(points=[], total_return=None, max_drawdown=None, sharpe=None)
     import pandas as pd
 
-    # Enrich with phase + SPY benchmark from the dbt mart when it exists.
+    # Phase and index value, once the marts are built. The phase comes from the book's own mart:
+    # a day the index has no close for has no comparison row, and it is still live or replay.
     mart = _mart_rows(
         session,
-        "SELECT date, phase, benchmark_equity "
-        "FROM analytics.fct_portfolio_vs_benchmark WHERE exchange = :ex ORDER BY date",
+        "SELECT p.date, p.phase, b.benchmark_equity "
+        "FROM analytics.fct_portfolio_daily p "
+        "LEFT JOIN analytics.fct_portfolio_vs_benchmark b "
+        "ON b.date = p.date AND b.exchange = p.exchange WHERE p.exchange = :ex",
         {"ex": exchange},
     )
     enrich = {m["date"]: m for m in mart or []}

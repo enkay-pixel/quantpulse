@@ -8,8 +8,8 @@
 # Exists because the failures worth catching here are the silent ones. A session that never
 # ingested is loud (the catch-up sensor says so, the dashboard goes stale), but a session
 # that ingested *almost* completely is not: a single absent benchmark ticker is a fraction
-# of coverage and trips no threshold, while the CAPM marts inner-join it and lose the whole
-# day. That kind of gap goes unnoticed until someone compares mart day counts by hand.
+# of coverage and trips no threshold, while the CAPM marts inner-join it and lose two
+# days. That kind of gap goes unnoticed until someone compares mart day counts by hand.
 #
 # Notifies, never acts — same rule as check-readiness.sh. Re-fetching from a script is how
 # you write a misdated bar into the benchmark (see docs/data-dictionary.md); deciding to

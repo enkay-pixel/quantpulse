@@ -22,7 +22,9 @@ from quantpulse.db import ModelRun, PortfolioSnapshot, Prediction, UniverseMembe
 
 pytestmark = pytest.mark.integration
 
-DATES = [d.date() for d in pd.bdate_range("2024-07-01", periods=10)]
+# The book's return on a day runs to the next close, so its last day is never the last price day.
+PRICE_DATES = [d.date() for d in pd.bdate_range("2024-07-01", periods=11)]
+DATES = PRICE_DATES[:-1]
 LIVE_CUTOVER = DATES[6]  # promotion timestamp -> last 4 days are 'live'
 
 
@@ -30,7 +32,7 @@ def _seed(engine) -> None:  # type: ignore[no-untyped-def]
     with Session(engine) as session:
         sync_universe(session, [UniverseEntry("AAPL", "stock"), UniverseEntry("SPY", "etf")])
         bars = []
-        for i, day in enumerate(DATES):
+        for i, day in enumerate(PRICE_DATES):
             bars.append(["AAPL", day, 100.0 + i, 102.0 + i, 99.0 + i, 101.0 + i, 1000, "yfinance"])
             bars.append(["SPY", day, 500.0 + i, 502.0 + i, 499.0 + i, 501.0 + i, 5000, "yfinance"])
         upsert_prices(session, pd.DataFrame(bars, columns=BAR_COLUMNS))
@@ -144,8 +146,9 @@ def test_equity_curve_gains_phase_and_benchmark(evidence_client: TestClient) -> 
     first, last = body["points"][0], body["points"][-1]
     assert first["phase"] == "replay"
     assert last["phase"] == "live"
-    assert first["benchmark_equity"] == pytest.approx(1.0)
-    assert last["benchmark_equity"] == pytest.approx(510.0 / 501.0)
+    # Each value is the index's close on the day the book's return runs to, over its first close.
+    assert first["benchmark_equity"] == pytest.approx(502.0 / 501.0)
+    assert last["benchmark_equity"] == pytest.approx(511.0 / 501.0)
 
 
 def test_signal_quintiles(evidence_client: TestClient) -> None:
@@ -167,7 +170,7 @@ def test_positions_with_context(evidence_client: TestClient) -> None:
     rows = {r["ticker"]: r for r in body["rows"]}
     assert rows["AAPL"]["side"] == "long"
     assert rows["SPY"]["side"] == "short"
-    assert rows["AAPL"]["latest_close"] == pytest.approx(110.0)
+    assert rows["AAPL"]["latest_close"] == pytest.approx(111.0)
     assert rows["AAPL"]["latest_score"] == pytest.approx(0.05)
 
 
@@ -323,7 +326,7 @@ def test_positions_price_lookup_ignores_other_markets(
     from quantpulse.db import Price
 
     engine = create_engine(test_db_url)
-    ahead = max(DATES) + dt.timedelta(days=3)
+    ahead = max(PRICE_DATES) + dt.timedelta(days=1)
     try:
         with Session(engine) as session:
             # A different market races ahead. Its ticker is not in the seeded book, so a

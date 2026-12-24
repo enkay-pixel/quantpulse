@@ -18,48 +18,49 @@ model's signals are research output in a sandbox — not trade recommendations.
 
 The only numbers here worth judging. Each market's live phase starts at its first champion
 promotion; everything before that is an in-sample replay, kept separate on purpose. The table
-covers the two markets with enough live sessions to read. London's first champion was promoted on
-2026-10-18, Zurich's on 2026-10-28 and Frankfurt's on 2026-10-31, so all three are still below the
-20-session floor under which ratios are withheld; Paris and Amsterdam have no champion yet, because
-no candidate of theirs has cleared the gate.
+covers the two markets with more than 100 live sessions. London (47 sessions), Zurich (41) and
+Frankfurt (37) are now past the 20-session floor under which ratios are withheld, and none of the
+three has an alpha past |t| = 2. Paris and Amsterdam have no champion yet, because no candidate of
+theirs has cleared the gate.
 
 | | NYSE (XNYS) | JSE (XJSE) |
 |---|---|---|
-| Live sessions | 70 (2026-07-20 to 2026-10-26) | 66 (2026-07-23 to 2026-10-26) |
-| Total return | **+2.29%** | **+0.46%** |
-| Sharpe | **+0.74** | **+0.27** |
-| Max drawdown | −4.89% | −2.58% |
-| Alpha (annualized) | +5.7% ± 22.6% | −2.0% ± 14.9% |
-| Alpha t-statistic | **+0.25** | **−0.13** |
-| Information ratio | −0.13 | +0.04 |
-| Beta / R² | −0.12 / 0.013 | 0.00 / 0.000 |
-| Win rate | 54.3% | 50.0% |
+| Live sessions | 110 (2026-07-20 to 2026-12-22) | 105 (2026-07-23 to 2026-12-22) |
+| Total return | **+2.11%** | **−9.42%** |
+| Sharpe | **+0.37** | **−3.22** |
+| Max drawdown | −11.58% | −10.16% |
+| Alpha (annualized) | +5.0% ± 19.1% | −27.9% ± 10.5% |
+| Alpha t-statistic | **+0.26** | **−2.66** |
+| Information ratio | +0.47 | −1.77 |
+| Beta / R² | 0.60 / 0.434 | 0.15 / 0.149 |
+| Win rate | 53.6% | 41.9% |
 
-**Neither market has produced a result yet.** After three months live, both books are up, the
-NYSE by 2.3% and the JSE by 0.5%, and neither is distinguishable from zero. Each alpha's standard
-error is larger than the estimate: t of +0.25 and −0.13, against the ~2 that would separate
-either from noise. The JSE's alpha was +2.4% seven sessions earlier, which is how much a few days
-move a figure this young. On the JSE the champion's own forward skill is about zero
-([scored against momentum](docs/findings/champion-vs-momentum.md)); the standing decision to keep
-running it was reviewed at 60 live sessions on 2026-10-20 and kept; the shadow run's verdict is the
-next moment to change it.
+**The NYSE has produced no result yet, and the JSE's is a loss.** After five months live the NYSE
+book is up 2.1%, and its alpha's standard error is almost four times the estimate: t of +0.26,
+against the ~2 that would separate it from noise. The JSE book is down 9.4%, and its alpha, at t of
+−2.66, is past that mark and negative: the market does not explain the loss. That is one of the
+two conditions that reopen the decision to keep running the JSE model
+([configs/decisions.yaml](configs/decisions.yaml)). The champion's own forward skill there is about
+zero ([scored against momentum](docs/findings/champion-vs-momentum.md)).
 
-An earlier version of this table, a month in, quoted a −22.6% NYSE alpha and argued "the sign is
-the sign". Two months later the same alpha is positive. A sign is only a sign once it clears its
-own error bar, and neither has. The annualized figures are a few percent of total return scaled
-up to a year, not a rate anything has sustained.
+The annualized figures scale five months up to a year. They are not a rate anything has sustained,
+and an alpha inside its own error band does not even settle its sign.
 
-Beta −0.12 and 0.00, with R² near zero (0.013 and below 0.001), confirm both books are genuinely
-market-neutral, so whatever these returns are, they are not disguised market exposure. The
-information ratio is negative on the NYSE even though its book made money: it is
-benchmark-relative and not beta-adjusted, so a market-neutral book that sits out a rising index
-scores badly on it by construction. Alpha and the information ratio answer different questions
-and are expected to disagree here.
+Both books hold equal money long and short, but they still move with the market, the NYSE's most:
+its beta of 0.60 means it tends to move 0.6% when the index moves 1%, and the market explains 43% of
+its ups and downs. Equal money is not equal exposure, because the stocks a book buys can swing more
+with the market than the ones it shorts. Alpha is what is left once that part is taken out. The
+information ratio compares the book with the index without taking it out, so the two can disagree.
+
+**Correction, 2026-12-24.** Earlier versions of this table paired each day's book return with the
+index's return of the day before. That put both betas near zero, and this page wrongly read them as
+proof that the books do not move with the market
+([incident 42](docs/development-history.md#incident-log-root-causes-worth-remembering)).
 
 Ratios stay withheld below 20 sessions, because a handful of days annualizes into a
 confident-looking number that is pure noise. The floor is necessary and not sufficient, which is
-what the standard error column is for: clearing 20 days does not make an estimate mean anything,
-and at 70 it still does not here.
+what the standard error is for: clearing 20 days does not make an estimate mean anything, and on
+the NYSE 110 still do not.
 
 The replay figures below are in-sample throughout. They describe a fit, not a forecast.
 
@@ -76,12 +77,13 @@ Model &amp; Book, and Research tabs</summary>
 
 ![Evidence tab](docs/assets/evidence-tab.png)
 
-The CAPM decomposition is what makes the record readable: **a low beta and near-zero R²
-confirm the book is genuinely market-neutral**, so comparing its raw return to SPY was never
-the right test. The screenshots (taken 2026-10-28) show the live phase — 70 sessions out of
-sample on the NYSE — where alpha's error band still spans zero, and the panel says so rather
-than leaving the headline number to speak. The same decomposition for both markets is in the
-table at the top of this page.
+The CAPM decomposition is what makes the record readable. The book holds equal money long and
+short, and **beta measures how much market exposure is left**; alpha is what the book earned beyond
+it, which its raw return beside SPY's cannot show. The screenshots (taken 2026-10-28) show the live
+phase — 70 sessions out of sample on the NYSE — where alpha's error band still spans zero, and the
+panel says so rather than leaving the headline number to speak. Their beta, alpha and information
+ratio, here and on the JSE below, predate the correction of 2026-12-24; the table at the top of
+this page has the corrected figures for both markets.
 
 Below it, the two-book panel shows what rebalancing frequency actually costs, then signal
 quintiles slope the right way (Q1 highest → Q5 lowest: real ranking skill, modest in size)
@@ -175,10 +177,9 @@ when one fires.
 
 Switching to XJSE re-scopes everything: **beta is measured against STX40.JO** (not SPY —
 comparing a JSE book to the S&P would measure the rand, not the strategy), the Options tab
-is gone (no free JSE chain data), and the numbers are the JSE champion's. Its in-sample
-replay looked strong — alpha +16%, IR 0.42, all three books positive — but live, over 66
-sessions to 2026-10-26, its alpha is −2.0% ± 14.9% a year (the current champion is up 0.7%
-over its 64): nothing it could claim in either direction.
+is gone (no free JSE chain data), and the numbers are the JSE champion's. Even its
+in-sample replay shows no alpha to speak of, +0.5% a year (t 0.15) with an information ratio of
+−0.28, and live, over 105 sessions to 2026-12-22, its alpha is −27.9% ± 10.5% a year.
 
 There is a sharper caveat than that. `quantpulse baseline` scores every champion against
 simple rules on the same holdout, and on the JSE **a plain 63-day momentum rule beats the
@@ -240,7 +241,8 @@ flowchart LR
   input, and every page assesses rather than advises.
 - **Measured honestly** — a CAPM decomposition splits the return into the part that is just the
   market moving (beta) and the part that isn't (alpha), reported alongside the information ratio,
-  because comparing raw return to SPY says nothing about a portfolio built to be market-neutral. The
+  because a raw return beside SPY's cannot judge a book that holds equal money long and short, and
+  beta shows how much market exposure is left in it. The
   dashboard writes the verdict out in plain English — including when alpha and the information ratio
   point opposite ways, rather than quoting whichever one flatters, and it labels in-sample figures
   as a description of the fit rather than evidence of skill.

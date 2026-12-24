@@ -106,7 +106,7 @@ def test_complete_option_snapshot_needs_no_capture(seeded: Engine) -> None:
 #
 # A missing ticker costs 1/11th of coverage here and 1/29th on the real JSE, so
 # missing_trading_days rightly calls the day complete — while that ticker's features stretch
-# across the gap, and for the benchmark fct_alpha_beta silently loses the whole day.
+# across the gap, and for the benchmark fct_alpha_beta silently loses two days.
 
 BENCHMARK = "SPY"  # the XNYS benchmark, per data.calendar
 NEW_YORK = dt.timezone(dt.timedelta(hours=-4))  # EDT, for dating training runs

@@ -76,7 +76,9 @@ models:
       - dbt_utils.unique_combination_of_columns:
           arguments:
             combination_of_columns: [date, exchange]
-    description: Strategy equity vs SPY buy-and-hold indexed to the portfolio's first date.
+    description: >
+      Strategy equity beside buy-and-hold of each market's own index, over the same days. A book
+      day has a row only when the index has a close on that day and on the market's next one.
     columns:
       - name: date
         tests: [not_null]
@@ -85,11 +87,19 @@ models:
       - name: portfolio_equity
         tests: [not_null]
       - name: benchmark_equity
+        description: >
+          The index's close on the market's next date over its close on the first row's date. It
+          includes the day's own return, as the book's equity does, so the first row is not 1.
         tests:
           - not_null
           - dbt_utils.expression_is_true:
               arguments:
                 expression: "> 0"
+      - name: benchmark_daily_return
+        description: >
+          The index's return from its close on `date` to its close on the market's next date, the
+          same stretch the book's daily_return covers.
+        tests: [not_null]
 
   - name: fct_track_record
     tests:
@@ -123,11 +133,11 @@ models:
           arguments:
             combination_of_columns: [exchange, phase]
     description: >
-      CAPM decomposition vs SPY per evidence phase: beta (market exposure — a
-      market-neutral book should sit near 0), annualized alpha (return earned
-      independently of the market), R², tracking error, and information ratio. This is
-      the fair read on a long/short strategy; raw return vs SPY is not. Phases carry the
-      same meaning as in fct_portfolio_daily — only 'live' is out-of-sample.
+      CAPM decomposition vs each market's own index, per evidence phase: beta (the market
+      exposure left in a book that holds equal money long and short), annualized alpha
+      (return earned independently of the market), R², tracking error, and information
+      ratio. This is the fair read on a long/short strategy; raw return vs the index is not.
+      Phases carry the same meaning as in fct_portfolio_daily — only 'live' is out-of-sample.
     columns:
       - name: phase
         tests:
@@ -151,7 +161,7 @@ models:
       - name: alpha_t_stat
         description: >
           Alpha over its standard error. Above ~2 in absolute value the alpha is
-          distinguishable from zero at roughly two sigma.
+          distinguishable from zero at roughly two sigma. Null when the fit leaves nothing over.
 
   - name: fct_champion_record
     tests:

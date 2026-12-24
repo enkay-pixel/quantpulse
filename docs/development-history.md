@@ -569,6 +569,35 @@ Yahoo's option feed is only trustworthy where contracts actually trade, and it f
     reached 3,021 rows a day, 12% short of the 3,450 that would have stopped the nightly capture.
     `UPSERT_CHUNK_ROWS` is now 2,000, safe to 32 columns, and `tests/unit/test_bulk_writes.py`
     holds every bulk insert to `chunked` and the batch size to the widest table.
+42. **The index's return was the day before the book's (found 2026-12-24)**: `build_book` stores on
+    date `t` what the book earned from close `t` to the next close, and `fct_portfolio_vs_benchmark`
+    put beside it the index's return from the previous close to close `t`. So beta, alpha, R² and the
+    information ratio were fitted on returns one day apart, and the index line on the equity chart ran
+    a day early. The index line had been wrong since the mart was added on 2026-07-19, the
+    decomposition since 2026-07-21: five months, on the dashboard, in the README and in the roadmap.
+    Two returns a day apart have little to do with each other, so beta read near zero, and that was
+    taken as confirmation that the books do not move with the market, here in the snapshot of
+    2026-08-19 as well. They do. A figure that agreed with what the design was thought to be was
+    never checked. The live records, with the last book day at 2026-12-22, before → after:
+
+    | Market | Days | Beta | R² | Alpha a year | Alpha t | Information ratio |
+    |---|---|---|---|---|---|---|
+    | XNYS | 110 | −0.146 → 0.602 | 0.025 → 0.434 | +1.2% → +5.0% | 0.05 → 0.26 | 0.34 → 0.47 |
+    | XJSE | 105 | −0.007 → 0.152 | 0.000 → 0.149 | −27.5% → −27.9% | −2.42 → −2.66 | −1.28 → −1.77 |
+    | XLON | 47 | −0.031 → 0.256 | 0.003 → 0.174 | −28.5% → −29.0% | −1.49 → −1.67 | −1.26 → −2.52 |
+    | XETR | 37 | 0.022 → 0.173 | 0.005 → 0.312 | −2.6% → −3.6% | −0.15 → −0.26 | −0.19 → −0.51 |
+    | XSWX | 41 | −0.079 → 0.073 | 0.023 → 0.021 | −19.1% → −21.4% | −1.21 → −1.35 | −2.27 → −2.78 |
+
+    No live alpha changes sign or crosses |t| = 2. In the replays New York's beta goes from −0.05 to
+    0.35 and its alpha t from 1.22 to 0.02. The track record, Sharpe, drawdown and the promotion gate
+    never used the index's return.
+    Fixed by moving the index to the book's dates ([spec](specs/index-return-days.md)): each row takes
+    the index from its close on the date to its close on the market's next date, and exists only when
+    both are there, so a missing index close now costs two days instead of one. Two faults beside it
+    went too. The standard error took the square root of a residual that can round below zero, which
+    Postgres refuses, so a book on an exact line would have failed the whole build. And the equity
+    curve took each day's phase from the comparison, so a live day without an index close drew as
+    replay; it now comes from the book's own mart.
 
 ## Fault injection: exercising a path that had never run (2026-08-13)
 
