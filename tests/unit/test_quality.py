@@ -74,7 +74,7 @@ def test_extreme_move_detected() -> None:
 # A missing benchmark bar passes both existing guards, correctly: the catch-up coverage
 # floor is a share of the universe, and per-ticker completeness scores one absent day in
 # thirty well above its threshold. One missing ticker should be ignored — unless it is the
-# one the CAPM marts inner-join, which drops the whole day from fct_alpha_beta.
+# one the CAPM marts inner-join, which drops two days from fct_alpha_beta.
 
 SESSIONS = [dt.date(2026, 8, d) for d in (5, 6, 7, 11, 12)]
 
