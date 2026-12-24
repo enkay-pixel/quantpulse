@@ -16,8 +16,8 @@ variations are not comparable to each other — they differ in two things. Compa
 the baseline.
 
 Capital convention matches `ml.backtest`: gross exposure 1.0 in every book. Long/short
-splits it `SIDE_WEIGHT` per side and nets to zero market exposure; long-only puts all of it
-in the top quantile and is fully exposed by construction. Books never mix exchanges, so
+splits it `SIDE_WEIGHT` per side, equal money long and short; long-only puts all of it in the
+top quantile and is fully exposed to the market by construction. Books never mix exchanges, so
 they never mix currencies or sessions.
 """
 
@@ -126,8 +126,8 @@ def _form_positions(group: pd.DataFrame, cfg: BookConfig) -> dict[str, float] | 
     """Equal-weight book from score quantiles, or None if a required side is empty.
 
     Both constructions deploy the same gross capital (1.0), so their returns are
-    comparable: long/short splits it 0.5 per side and nets to zero market exposure;
-    long-only puts all of it in the top quantile and is fully exposed by construction.
+    comparable: long/short splits it 0.5 per side, equal money long and short;
+    long-only puts all of it in the top quantile and is fully exposed to the market.
     That exposure difference is the thing being measured, not a confound.
     """
     long_thr = group["score"].quantile(1 - cfg.long_q)

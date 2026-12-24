@@ -647,8 +647,8 @@ both starting at 1.0 on the options book's first day.
 
 `beta` · How much the book tends to move when the market's index moves 1%.
 
-**How to read it:** 0 means it does not follow the market at all, which is the design here; 1 means
-it moves one-for-one.
+**How to read it:** 0 means it does not follow the market at all; 1 means it moves one-for-one. The
+book holds equal money long and short, and this shows how much market exposure is left.
 
 ## Name
 
@@ -932,8 +932,8 @@ was risked.
 
 `information_ratio` · The book's return above the index, divided by how differently it moves.
 
-**How to read it:** A market-neutral book scores badly on this by construction while the index
-rises; read alpha instead.
+**How to read it:** A book that holds equal money long and short tends to score badly on this while
+the index rises; read alpha instead.
 
 ## Return per unit of risk — Sharpe ratio
 

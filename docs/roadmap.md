@@ -74,6 +74,22 @@ Beta near zero and R² near 0.006 confirm the books are market-neutral as design
 gap still stands as the useful contrast: in-sample Sharpe **+0.74** (NYSE) and **+1.94** (JSE)
 against a live record that resolves to nothing either way.
 
+**Corrected 2026-12-24:** the beta, R², alpha, t-statistic and information ratio in this table paired
+each day's book return with the index's return of the day before
+([incident 42](development-history.md#incident-log-root-causes-worth-remembering)). With the days
+lined up, on today's stored data (which also has the transaction taxes added since), they read, to
+the same date:
+
+| | NYSE (XNYS) | JSE (XJSE) |
+|---|---|---|
+| Beta / R² | 0.33 / 0.10 | 0.28 / 0.28 |
+| Alpha (annualized) | +12.0% ± 22.2% | −13.7% ± 14.4% |
+| Alpha t-statistic | +0.54 | −0.95 |
+| Information ratio | +0.08 | −1.55 |
+
+The JSE's alpha changes sign, and still neither passes |t| = 2. So beta and R² do not confirm
+market-neutrality: the books hold equal money long and short, and still move with the market.
+
 Books trail prices by one session by construction.
 
 ### Champions and the promotion stall
@@ -175,6 +191,11 @@ unchanged). Nothing about the signal changed — the old figure was measuring a 
 that paid twice for its trades. The information ratio is still negative (−0.34), and the
 window is still in-sample, so this is *not* evidence of skill; it is one bug's worth of
 distortion removed from a number the dashboard reports.
+
+**Corrected 2026-12-24:** the +4.74% also came from pairing returns one day apart. With the days
+lined up, the daily book's replay alpha is **+0.1%** (t 0.02, not 1.22), with beta 0.35, not −0.05,
+R² 0.36, not 0.007, and an information ratio of −0.50, not −0.34
+([incident 42](development-history.md#incident-log-root-causes-worth-remembering)).
 
 **The caveat that governs every number above:** this is replay, scored in-sample over the
 champion's own training window, and it carries the survivorship bias described below. The
@@ -303,7 +324,7 @@ lost money out-of-sample) purely because "beat the incumbent" cannot gate a firs
   re-materialize the affected partitions in the Dagster UI. The catch-up sensor requests
   them automatically for two reasons: thin coverage, or an **absent benchmark bar** even on
   an otherwise-complete session (the benchmark is one ticker, so it never moves the coverage
-  ratio, but the CAPM marts inner-join it and lose the whole day). Each session gets three
+  ratio, but the CAPM marts inner-join it and lose two days). Each session gets three
   attempts per day, and the budget **resets daily** — an outage that burns its attempts
   recovers by itself once connectivity returns. Benchmark-only retries additionally expire
   after five sessions, since retrying cannot help if the vendor never publishes.
@@ -376,6 +397,11 @@ so crossing zero says nothing, and that trigger is gone. *Reopen at the shadow r
 2026-12-29), which decides tuned versus fixed models for the JSE and is the natural moment to change
 its champion, or sooner if alpha resolves either way.* Withdrawing it is one command (`quantpulse
 demote`) whenever that call is made.
+
+**Corrected 2026-12-24:** the alpha t-statistics in these reviews (+0.15, +0.05 and −0.39) paired
+returns one day apart. With the days lined up they are −0.95 at 56 sessions (2026-10-12), −1.13 at 60
+and −1.47 at 69, and −1.25 to 2026-10-26: all still inside 2, so the trigger would not have fired at
+either review ([incident 42](development-history.md#incident-log-root-causes-worth-remembering)).
 
 **Do not prune the NYSE feature set**, though pruning to `vol_21` resolves at t +3.00 across
 sixteen tuned seeds. `vol_21` was selected on this panel, so the result supports "pruning

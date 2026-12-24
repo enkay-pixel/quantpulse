@@ -57,7 +57,7 @@ function verdict(s: AlphaBetaStats, benchmark: string): string {
   const ir = s.information_ratio ?? 0;
 
   const exposure = neutral
-    ? `Beta ${formatNumber(s.beta)} means this book barely moves with the market — which is the design, so comparing its raw return to ${benchmark} would tell you nothing.`
+    ? `Beta ${formatNumber(s.beta)} means this book barely moves with the market, so comparing its raw return to ${benchmark} would tell you nothing.`
     : `Beta ${formatNumber(s.beta)} means a real share of this return is the market moving, not the signal working.`;
 
   const te = formatPercent(s.tracking_error, 1);

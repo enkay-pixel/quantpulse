@@ -207,10 +207,17 @@ books cannot double-count downstream. The horizon-cost finding is in [roadmap.md
 `fct_alpha_beta` regresses strategy excess returns on **that market's** benchmark excess
 returns (Postgres `regr_slope` / `regr_intercept` / `regr_r2`) per `(exchange, phase)`,
 yielding beta, annualized alpha, R², tracking error and information ratio. This exists
-because raw return vs the index is the wrong test for a market-neutral long/short book: it
-gives up market beta by construction, so trailing the index in a bull run says nothing
-about skill. Beta answers "how much of this is just the market?" and alpha answers "what
-does the signal actually add?". Benchmark is per market (SPY / STX40.JO) — comparing a JSE
+because raw return vs the index is the wrong test for a book that holds equal money long and
+short: trailing the index in a bull run says nothing about its skill. Equal money is not the
+same as no market exposure, since the stocks it buys can move with the market more than the
+ones it shorts, so the exposure left over is measured, not assumed. Beta answers "how much
+of this is just the market?" and alpha answers "what does the signal actually add?".
+
+Both returns cover the same day. The book's return stored on a date runs from that day's close
+to the next one, so `fct_portfolio_vs_benchmark` takes the index's return from its close on that
+date to its close on the market's next date ([spec](specs/index-return-days.md)).
+
+Benchmark is per market (SPY / STX40.JO) — comparing a JSE
 book to SPY would measure the rand and the S&P, not the strategy. Served at
 `/portfolio/alpha-beta?exchange=…`; the Evidence tab renders it with a plain-English
 verdict, and switches from replay to live once ~20 live days exist. Below 20 days every
@@ -245,7 +252,7 @@ local-first platform actually hits:
   re-requests any day below 80% coverage, bounded per tick per market. Schedules only fire
   while the stack is up, and this runs on a laptop that sleeps. A session that landed but is
   **missing particular tickers** is re-requested too, which coverage cannot detect (a few
-  tickers barely move the ratio) — for the benchmark that deletes the whole day from the CAPM
+  tickers barely move the ratio) — for the benchmark that deletes two days from the CAPM
   marts, and for any ticker it stretches its features across the gap. That retry is
   fill-only (just the missing tickers, never overwriting a stored bar), expires after five
   sessions, and stops once a training run has used the session (its bars were stored before
@@ -258,7 +265,7 @@ local-first platform actually hits:
   because that judges every ticker against one completeness ratio, where a single absent
   day scores 0.967 against a 0.95 threshold. Correct for an ordinary ticker; wrong for the
   one `fct_alpha_beta` and `fct_portfolio_vs_benchmark` inner-join, where each gap silently
-  costs a day of the out-of-sample record. Non-blocking — a stale benchmark thins the alpha
+  costs two days of the out-of-sample record. Non-blocking — a stale benchmark thins the alpha
   numbers rather than corrupting them.
 - `predictions_are_current` (asset check) — fails when a configured market's predictions
   fall > 4 days behind its features, i.e. scoring is silently writing nothing (no champion,
