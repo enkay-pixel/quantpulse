@@ -40,10 +40,11 @@ changes.
 - **P2.** In every row, `benchmark_equity` equals the index close on the end date divided by the
   index close on the `date` of that exchange's first row. So the first row reads 1 plus its own
   `benchmark_daily_return`, as the book's equity on its first day includes that day's return.
-- **P3.** The comparison has a row for a book day exactly when the index has a close on both that day
-  and its end date. The first and the last book day are included on the same terms. A session with
-  no index close therefore removes two days, the one before it and itself, and no return is ever
-  taken across it.
+- **P3.** The comparison has a row for a book day exactly when the index has a close on both that
+  day and its end date. The first and the last book day are included on the same terms. A session
+  with no index close therefore removes two days, the one before it and itself, and no return is
+  ever taken across it. When the index's newest close arrives late, the newest book day has no row
+  until it arrives and the marts are rebuilt.
 - **P4.** Each row's `phase` and `portfolio_equity` equal `fct_portfolio_daily`'s `phase` and
   `equity` for the same `date` and `exchange`.
 - **P5.** For each exchange and phase, the decomposition's `n_days` is the number of rows the
@@ -51,16 +52,31 @@ changes.
 - **P6.** When a book's return is `c + b × (the index's return from close t to the end date's
   close)` on every day of a phase of at least 20 days, with an index whose returns are not all the
   same, the decomposition gives `beta` equal to `b` and `alpha_annualized` equal to
-  `252 × c + (b − 1) × 0.04`, to within 1e-6. The 0.04 is the `risk_free_rate` var. For `b ≠ 0`,
-  `r_squared` is 1 to within 1e-6. It holds for negative, zero and positive `b`.
+  `252 × c + (b − 1) × 0.04`, to within 1e-6. The 0.04 is the `risk_free_rate` var. When `b` is at
+  least 0.1 in size, `r_squared` is 1 to within 1e-6. The rest holds for negative, zero and positive
+  `b`.
 - **P7.** Markets don't affect each other: adding or removing prices or book days of one exchange
   changes no row of another. A date on which only another exchange has bars is not a market date
   here, so it is never an end date.
+- **P8.** Where P6's fit leaves nothing over, the build still succeeds, and `alpha_std_error_annualized`
+  is between 0 and 1e-6. In general, with the residual `Syy − Sxy² / Sxx` of a phase of at least 20
+  days whose index returns are not all the same: at zero or below, `alpha_std_error_annualized` is 0
+  and `alpha_t_stat` is null; above zero, both are what they are today, and `alpha_t_stat` is alpha
+  over its standard error. On an exact line the residual should be 0 but rounds to either side of it.
+  Today's model takes the square root of a negative one, which Postgres refuses, so `dbt build`
+  fails: on Postgres, 1,604 of 4,000 random exact lines came out below zero and 704 at zero
+  (2026-12-24).
+- **P9.** `GET /portfolio/equity-curve` returns every book day with the `phase` that
+  `fct_portfolio_daily` gives it, whether or not the comparison has a row for that day.
+  `benchmark_equity` is the comparison's for that day, and null where the comparison has no row.
+  Before the marts are first built, both are null on every day, as now.
 
 ## Interface
 
-The columns, their types and the grain of both marts stay as they are, and so do
-`GET /portfolio/equity-curve` and `GET /portfolio/alpha-beta`:
+The columns, their types and the grain of both marts stay as they are, and so do the fields of
+`GET /portfolio/equity-curve` and `GET /portfolio/alpha-beta`. The first reads its phases from
+another mart (P9), because a book day's phase does not depend on the index. A day without one is drawn
+as replay, and a live day would lose its phase whenever the index's close is late.
 
 ```text
 analytics.fct_portfolio_vs_benchmark (date, exchange, phase, portfolio_equity,
@@ -69,7 +85,7 @@ analytics.fct_alpha_beta             (exchange, phase, n_days, beta, alpha_daily
 ```
 
 The tests seed `prices`, `universe`, `portfolio_snapshots` and `model_runs`, run the real dbt build,
-and read the two marts.
+and read the two marts and the two endpoints.
 
 ## Examples
 
@@ -81,7 +97,9 @@ and read the two marts.
   `benchmark_equity` is the close on `d5` divided by the close on `d1`.
 - **E3.** New York is closed on a day Johannesburg trades. The New York book day before the holiday
   ends on New York's next trading day, and its row is there.
-- **E4.** The live records, from the stored data with the last book day at 2026-12-22, before →
+- **E4.** E2's days through the endpoint, all of them live: four points, all with phase `live`, and
+  `benchmark_equity` null on `d2` and `d3`.
+- **E5.** The live records, from the stored data with the last book day at 2026-12-22, before →
   after. They were computed by a separate query, for checking the result on the real data, not for
   a test:
 
@@ -99,30 +117,51 @@ and read the two marts.
 
 ## Tests that change
 
-`tests/integration/test_evidence_api.py`, `test_equity_curve_gains_phase_and_benchmark`, expects the
-first `benchmark_equity` to be 1.0 and the last to be 510/501. Both were the old dating; P2 replaces
-them.
+`tests/integration/test_evidence_api.py`: its last book day is also its last price day, which cannot
+happen in the real book, and by P3 that day would have no row. The fixture gains one more price day
+for both tickers after the last book day, continuing the same closes, and no book row or prediction
+on it. `test_equity_curve_gains_phase_and_benchmark` then expects the first `benchmark_equity` to be
+502/501, not 1.0, and the last 511/501, not 510/501.
 
-## Docs that change with the code
+## Docs and text that change with the code
 
-- `README.md`: the live table and the paragraphs that read it, refreshed for both markets to
-  2026-12-22 with E4's figures and these: New York total return +2.11%, Sharpe +0.37, max drawdown
-  −11.58%, win rate 53.6%, alpha +5.0% ± 19.1%; Johannesburg −9.42%, −3.22, −10.16%, 41.9%,
-  −27.9% ± 10.5%. The text says that the books hold equal money long and short but still move with
-  the market, New York's most (beta 0.60, R² 0.43); that Johannesburg's alpha is past the |t| of 2
-  that reopens the decision to keep its model, and is negative; and that earlier versions paired
-  returns one day apart. Lines 79 to 80 no longer say that beta confirms market-neutrality. The
-  screenshots stay, with a sentence saying their beta and alpha predate this correction.
-- `docs/roadmap.md`: a dated correction beside "Beta near zero and R² near 0.006 confirm the books
-  are market-neutral as designed" and beside the replay's "beta −0.05, R² 0.007". The old figures
-  stay as what was published then.
+- `README.md`, the live record: the table and the paragraphs that read it, refreshed for New York and
+  Johannesburg to 2026-12-22 with E5's figures and these: New York total return +2.11%, Sharpe +0.37,
+  max drawdown −11.58%, win rate 53.6%, alpha +5.0% ± 19.1%; Johannesburg −9.42%, −3.22, −10.16%,
+  41.9%, −27.9% ± 10.5%. The text says that the books hold equal money long and short but still move
+  with the market, New York's most (beta 0.60, R² 0.43); that Johannesburg's alpha is past the |t| of
+  2 that reopens the decision to keep its model, and is negative; and that earlier versions paired
+  returns one day apart.
+- `README.md`, the paragraph above that table: London (47 live sessions), Zurich (41) and Frankfurt
+  (37) are now past the 20-session floor. The table keeps to the two markets with more than 100; the
+  text says so, and that none of the three has an alpha past |t| = 2.
+- `README.md`, "The JSE": the replay's alpha is +0.5% a year (t 0.15) and its information ratio −0.28,
+  so it no longer "looked strong", and the live alpha is −27.9% ± 10.5% over 105 sessions. The
+  champion's own "+0.7% over its 64" sessions goes, rather than standing beside newer figures.
+- `README.md`, "Evidence" and "Measured honestly": neither says that beta confirms
+  market-neutrality or that the book is "built to be market-neutral". It is built with equal money
+  long and short, and beta measures what market exposure is left. The screenshots stay, with a
+  sentence saying their beta, alpha and information ratio predate this correction.
+- `docs/roadmap.md`: a dated correction in two places; the old figures stay as what was published then.
+  Beside "Beta near zero and R² near 0.006 confirm the books are market-neutral as designed", E5's
+  live betas. Beside the daily book's replay alpha of +4.74%: it is +0.1% (t 0.02, not 1.22), with
+  beta 0.35, not −0.05, R² 0.36, not 0.007, and an information ratio of −0.50, not −0.34.
 - `docs/architecture.md`, "Measuring skill vs market exposure": which days the two returns cover, and
   that equal money long and short is not the same as no market exposure.
 - `docs/data-dictionary.md`, `transform/models/marts/schema.yml` and the header comments of both
-  models: the two index columns' meaning, and the note on day counts (a missing index bar now costs
-  two days). The docstrings of `benchmark_gaps` (`data/quality.py`) and `benchmark_freshness`
-  (`orchestration/assets.py`) say "a whole day" and change the same way.
-- `docs/development-history.md`: an entry with the cause, how long it was published, and E4.
+  models: the two index columns' meaning, and equal money long and short instead of no market exposure
+  as the design. The two `schema.yml` descriptions that say "vs SPY" say each market's own index.
+- Text that calls no market exposure the design: `beta` and `information_ratio` in
+  `configs/glossary.yaml`, with the two files `scripts/export_glossary.py` writes from it, and the
+  sentence `AlphaBetaCard` shows below |beta| = 0.2, which loses "which is the design". Its switch at
+  0.2 stays.
+- Text that says one missing index close costs one day; it costs two: the day-count note in
+  `docs/data-dictionary.md`, `docs/architecture.md` (the catch-up sensor and `benchmark_freshness`),
+  `docs/roadmap.md` ("lose the whole day"), and the docstrings and comments in `data/quality.py`,
+  `orchestration/assets.py`, `orchestration/catchup.py`, `test_catchup.py`,
+  `test_catchup_ticker_gaps.py` and `test_quality.py`. `docs/runbook.md` tells of 2026-08-11, when one
+  day was lost, and stays.
+- `docs/development-history.md`: an entry with the cause, how long it was published, and E5.
 
 ## Out of scope
 
@@ -131,8 +170,7 @@ them.
 - The conditions in `configs/decisions.yaml`. `live_alpha_resolves` keeps its threshold of 2 and reads
   the corrected t-statistic. Johannesburg was already past it.
 - Making a book beta-neutral. That would be a new construction, not a correction.
-- `AlphaBetaCard`: its text already changes at |beta| = 0.2, and New York's will now say that a real
-  share of the return is the market moving.
+- How the chart draws a day with no index value: the index line has a gap there, as now.
 - Features, labels, training and the promotion gate. None of them reads either mart.
 
 ## Open questions
