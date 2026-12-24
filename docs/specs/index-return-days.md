@@ -152,7 +152,7 @@ continuing the same closes, and no book row or prediction on it. Three tests fol
   sentence saying their beta, alpha and information ratio predate this correction.
 - `docs/roadmap.md`: a dated correction in three places; the old figures stay as what was published
   then.
-- The live table to 2026-10-12, and "Beta near zero and R² near 0.006 confirm the books are
+  - The live table to 2026-10-12, and "Beta near zero and R² near 0.006 confirm the books are
     market-neutral as designed" under it. Its beta, R², alpha, t and information ratio all used the
     wrong day. On today's stored data, which also has the transaction taxes added since, they are,
     to that date: New York 0.33, 0.10, +12.0% ± 22.2%, 0.54 and 0.08; Johannesburg 0.28, 0.28,
