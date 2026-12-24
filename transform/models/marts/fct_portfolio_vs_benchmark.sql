@@ -4,8 +4,8 @@
 --
 -- The book's return stored on date t is what it earned from close t to the next close, so
 -- the index's return beside it runs over that same stretch: from its close on t to its close
--- on the market's next date (`end_date`). Taking the index from the previous close to close t
--- compares two different days, and hides most of the book's beta.
+-- on the market's next date. Taking the index from the previous close to close t compares two
+-- different days, and hides most of the book's beta.
 --
 -- A day has a row only when the index has both closes. A session without an index close
 -- therefore costs two days, the one before it and itself, and no return is taken across it.
@@ -26,27 +26,33 @@ benchmarks as (
     {{ benchmark_map() }}
 ),
 
--- Every date the market has a bar for, whichever ticker it is. Read from the index's own bars,
--- a gap would take its return across the missing session.
-market_dates as (
+-- The index's close on every date the market has a bar for, whichever ticker it is: null where the
+-- index has none, and a zero close is a missing one. Read from the index's own bars alone, a gap
+-- would take its return across the missing session.
+--
+-- One pass over the prices, then one join to the book, on purpose. Joining the index's closes
+-- twice, once per end of the day, gives the same rows, but Postgres expects far fewer of them than
+-- there are and can compare every book day with every market date: over 5 seconds on the stored
+-- data against under 0.1, growing with the square of the history. No test would notice.
+market_closes as (
+    select
+        p.exchange,
+        p.date,
+        max(p.close) filter (
+            where p.ticker = b.benchmark_ticker and p.close <> 0
+        ) as start_close
+    from {{ ref('stg_prices') }} as p
+    inner join benchmarks as b on p.exchange = b.exchange
+    group by p.exchange, p.date
+),
+
+index_days as (
     select
         exchange,
         date,
-        lead(date) over (partition by exchange order by date) as end_date
-    from {{ ref('stg_prices') }}
-    group by exchange, date
-),
-
-benchmark_prices as (
-    select
-        p.date,
-        p.exchange,
-        p.close
-    from {{ ref('stg_prices') }} as p
-    inner join benchmarks as b
-        on p.exchange = b.exchange and p.ticker = b.benchmark_ticker
-    -- A zero close is a missing one, and so is a null, which this drops too.
-    where p.close <> 0
+        start_close,
+        lead(start_close) over (partition by exchange order by date) as end_close
+    from market_closes
 ),
 
 joined as (
@@ -55,15 +61,14 @@ joined as (
         p.exchange,
         p.phase,
         p.portfolio_equity,
-        s.close as start_close,
-        e.close as end_close,
-        first_value(s.close) over (
+        d.start_close,
+        d.end_close,
+        first_value(d.start_close) over (
             partition by p.exchange order by p.date
         ) as first_close
     from portfolio as p
-    inner join market_dates as d on p.date = d.date and p.exchange = d.exchange
-    inner join benchmark_prices as s on d.date = s.date and d.exchange = s.exchange
-    inner join benchmark_prices as e on d.end_date = e.date and d.exchange = e.exchange
+    inner join index_days as d on p.date = d.date and p.exchange = d.exchange
+    where d.start_close is not null and d.end_close is not null
 )
 
 select

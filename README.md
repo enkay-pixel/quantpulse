@@ -38,8 +38,8 @@ theirs has cleared the gate.
 **The NYSE has produced no result yet, and the JSE's is a loss.** After five months live the NYSE
 book is up 2.1%, and its alpha's standard error is almost four times the estimate: t of +0.26,
 against the ~2 that would separate it from noise. The JSE book is down 9.4%, and its alpha, at t of
-−2.66, is past that mark and negative: the market does not explain the loss. That is the condition
-that reopens the decision to keep running the JSE model
+−2.66, is past that mark and negative: the market does not explain the loss. That is one of the
+two conditions that reopen the decision to keep running the JSE model
 ([configs/decisions.yaml](configs/decisions.yaml)). The champion's own forward skill there is about
 zero ([scored against momentum](docs/findings/champion-vs-momentum.md)).
 
