@@ -6,6 +6,7 @@ pay 1% a year. A book run on any other number still compares neatly with its sib
 """
 
 import datetime as dt
+from collections.abc import Sequence
 
 import numpy as np
 import pandas as pd
@@ -15,6 +16,12 @@ from quantpulse.ml.portfolio import BookConfig, books_for, build_book
 
 DAYS = [d.date() for d in pd.bdate_range("2024-01-01", periods=66)]
 NAMES = [f"T{i}" for i in range(10)]  # New York's 20% takes two names a side
+#: The days each book trades. The last day has no next close, so it is never booked.
+TRADED: dict[str, Sequence[int]] = {
+    "daily": range(len(DAYS) - 1),
+    "horizon": (0, 21, 42, 63),
+    "long_only": range(len(DAYS) - 1),
+}
 
 
 def _prices(moves: dict[tuple[dt.date, str], float] | None = None) -> pd.DataFrame:
@@ -64,11 +71,18 @@ def test_the_daily_books_trade_every_day() -> None:
 )
 def test_with_flat_prices_a_book_loses_exactly_its_costs(variant: str, borrow: float) -> None:
     """0.1% of what is turned over, and 1% a year on the half of the book sold short. New York
-    levies no transaction tax and prices never move, so nothing else can reach the return."""
+    levies no transaction tax and prices never move, so nothing else can reach the return.
+
+    Every trade turns over 0.5. The first one buys and sells 1.0 in all, from cash. After that the
+    ranks have moved on by one (21 days on as well, with ten names): one long gives way to another,
+    and in the long/short books the old long becomes a short in place of an old short. That is 1.0
+    again, and turnover counts it one way."""
     rows = build_book(_scores(), _prices(), _book(variant))
-    assert rows[0]["turnover"] == pytest.approx(0.5)  # from cash: one unit traded, one way
-    for row in rows:
-        expected = -0.001 * row["turnover"] - borrow  # type: ignore[operator]
+    assert len(rows) == len(DAYS) - 1
+    for i, row in enumerate(rows):
+        turnover = 0.5 if i in TRADED[variant] else 0.0
+        assert row["turnover"] == pytest.approx(turnover), row["date"]
+        expected = -0.001 * turnover - borrow
         assert row["daily_return"] == pytest.approx(expected, abs=1e-12), row["date"]
 
 
@@ -95,13 +109,16 @@ def test_a_held_name_without_a_close_adds_nothing_and_the_day_stays() -> None:
     assert np.isfinite([r["equity"] for r in rows]).all()  # type: ignore[arg-type]
 
 
-def test_each_day_carries_the_version_that_scored_it() -> None:
-    """Performance is attributed to a model by this column."""
+@pytest.mark.parametrize("variant", ["daily", "horizon", "long_only"])
+def test_a_day_the_book_trades_carries_the_version_that_scored_it(variant: str) -> None:
+    """Glossary, `model_version`: "Which trained model made the forecast". On a day the horizon
+    book only holds, no document says whether that is the model that scored the day or the one that
+    chose the positions, so those days are left out."""
     preds = pd.concat([_scores(DAYS[:30], "7"), _scores(DAYS[30:], "8")])
-    for variant in ("daily", "horizon", "long_only"):
-        rows = build_book(preds, _prices(), _book(variant))
-        got = {r["date"]: r["model_version"] for r in rows}
-        assert got == {d: "7" if i < 30 else "8" for i, d in enumerate(DAYS[:-1])}, variant
+    rows = build_book(preds, _prices(), _book(variant))
+    got = {r["date"]: r["model_version"] for r in rows}
+    for i in TRADED[variant]:
+        assert got[DAYS[i]] == ("7" if i < 30 else "8"), DAYS[i]
 
 
 def _no_prices(preds: pd.DataFrame, prices: pd.DataFrame, day: dt.date) -> tuple:
@@ -121,5 +138,5 @@ def _no_held_name_priced(preds: pd.DataFrame, prices: pd.DataFrame, day: dt.date
 def test_a_day_that_cannot_be_booked_does_not_end_the_book(hole) -> None:  # type: ignore[no-untyped-def]
     preds, prices = hole(_scores(), _prices(), DAYS[10])
     rows = build_book(preds, prices, _book("daily"))
-    after = [r["date"] for r in rows if r["date"] > DAYS[11]]  # type: ignore[operator]
-    assert after == DAYS[12:-1]
+    after = [r["date"] for r in rows if r["date"] > DAYS[10]]  # type: ignore[operator]
+    assert after == DAYS[11:-1]
