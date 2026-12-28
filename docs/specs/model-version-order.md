@@ -75,7 +75,9 @@ change, redeploy, and rebuild the books and marts. The stored scores don't chang
   failed would be reported as missing prices.
 - **P9.** Another market's versions never matter: adding a score for another market's stock changes
   no output, except in `quantpulse sensitivity`, which reads every market together. The same goes
-  for a version P8 refuses: it stops only the readers of its own market.
+  for a version P8 refuses: it stops only the readers of its own market. The `quantpulse status`
+  command prints the markets in turn, so it stops at that market. `market_status` still answers for
+  the others.
 - **P10.** Versions are stored and returned as text, as now: `"10"`, not `10`. No field, type or
   table changes.
 
