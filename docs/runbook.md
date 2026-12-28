@@ -372,6 +372,43 @@ Demotion is manual on purpose. Deciding a champion should be withdrawn needs a j
 pipeline cannot make — the promotion gate prevents a bad model being *installed*, not a model
 that has since been shown up.
 
+**The newest session keeps the withdrawn version's scores.** Where two versions scored the same
+stock on the same day, the highest number counts, and the order never looks at demotions
+([spec](specs/model-version-order.md)). So if version 10 scored Friday and is withdrawn on
+Saturday, Friday still shows version 10's scores after version 9 has scored it again. Version 9's
+show from Monday.
+
+## Replaying a market
+
+```bash
+quantpulse score --replay --exchange XPAR
+```
+
+Scores one market's whole feature history with its current champion. A market needs it once, after
+its first champion is promoted: nightly scoring reaches back only 30 days for a market never scored
+before, so without a replay its books start a month ago. Then materialize `portfolio_equity` and
+the marts. This is step 3 of
+[ADR 0005's onboarding](adr/0005-exchange-as-a-first-class-dimension.md).
+
+- **Don't replay a market once a version other than its current champion has scored any of its
+  days.** The replay adds the new version's scores to those days, and the highest version counts.
+  The paper books switch to it on every one of them, and `fct_portfolio_daily` marks the days before
+  its promotion `backfilled`, because that version did not exist then. The label is right, but the
+  live record is gone from the books: only the older version's rows in `predictions` still hold it.
+  This includes a first replay that comes after a second champion.
+- **Always pass `--exchange`.** Without it, every market is replayed. `make bootstrap` ends that way,
+  so it is for an empty database only.
+
+To see which versions have scored a market, read its scores by version. More than one row, or one
+that is not the champion's, means don't replay:
+
+```sql
+SELECT p.model_version, count(DISTINCT p.date) AS days, min(p.date), max(p.date)
+FROM predictions p JOIN universe u ON u.ticker = p.ticker
+WHERE u.exchange = 'XPAR'
+GROUP BY p.model_version;
+```
+
 ## Reclaiming Docker build cache and superseded images
 
 ```bash
@@ -433,21 +470,27 @@ champion's own training window, so the figures are largely in-sample.
 curl -s localhost:8000/portfolio/books | jq
 ```
 
-Two books run over the same predictions and differ only in how often they rebalance
-(`daily` vs `horizon`, every 21 trading days). The comparison shows annualized return,
-Sharpe, drawdown, mean turnover and the annualized cost drag for each. Rebuilt whenever
-`portfolio_equity` materializes; the dashboard continues to show the `daily` book.
+Three books run over the same predictions. `daily` is the baseline, and each of the others changes
+one thing about it:
+
+- `horizon` trades every 21 trading days instead of every day;
+- `long_only` has no short side.
+
+The comparison shows annualized return, Sharpe, drawdown, mean turnover and the annualized cost
+drag for each. Rebuilt whenever `portfolio_equity` materializes; the dashboard continues to show
+the `daily` book.
 
 Each market's books are rebuilt on their own. If one fails, `GET /alerts` names the market, its
 books keep their last rows, and the other markets and the marts still update; the step fails only
 when no market's books were rebuilt. After fixing the cause, rebuild them by materializing
-`portfolio_equity` and the marts, or wait for the next processing run: the rebuild is from
-scratch, so nothing is lost but the wait. The options book reads the `horizon` book, so its
+`portfolio_equity` and the marts, or wait for the next processing run: a rebuild recomputes every
+day and overwrites it, so nothing is lost but the wait. It never removes a row, so a day it no
+longer produces keeps its old one. The options book reads the `horizon` book, so its
 cohorts wait with it ([incident 41](development-history.md#incident-log-root-causes-worth-remembering)).
 
-If you add a book, change **only** `rebalance_days` in
-`quantpulse.ml.portfolio.BOOKS` — a unit test fails if any other field diverges,
-because a book that differs in two ways cannot attribute its own results.
+If you add a book to `quantpulse.ml.portfolio.BOOKS`, change **exactly one** field from the `daily`
+baseline and name it in `varies`. A unit test fails if any other field diverges, because a book
+that differs in two ways cannot attribute its own results.
 
 ## Dates are exchange dates, not container dates
 

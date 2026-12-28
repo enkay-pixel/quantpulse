@@ -36,7 +36,7 @@ dbt-docs:  ## Generate and serve the dbt documentation site
 	set -a && . ./.env && set +a && $(VENV_BIN)/dbt docs generate --project-dir transform --profiles-dir transform \
 		&& $(VENV_BIN)/dbt docs serve --project-dir transform --profiles-dir transform --port 8081
 
-bootstrap:  ## First-run seed: migrate, universe, backfill, features, train, score
+bootstrap:  ## Empty database only, first-run seed: migrate, universe, backfill, features, train, score
 	$(VENV_PYTHON_SRC) -m quantpulse.cli init-db
 	$(VENV_PYTHON_SRC) -m quantpulse.cli sync-universe
 	$(VENV_PYTHON_SRC) -m quantpulse.cli backfill

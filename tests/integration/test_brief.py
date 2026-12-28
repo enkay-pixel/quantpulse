@@ -67,10 +67,10 @@ def client(test_db_url: str, dbt_build: Callable[..., None]) -> Iterator[TestCli
         # AAPL is the model's third choice of five on the newest day; an older day must not count.
         for rank, ticker in enumerate(["NVDA", "MSFT", "AAPL", "AMD", "KO"]):
             session.add(
-                Prediction(ticker=ticker, date=LAST, model_version="v3", score=0.05 - rank / 100)
+                Prediction(ticker=ticker, date=LAST, model_version="3", score=0.05 - rank / 100)
             )
             session.add(
-                Prediction(ticker=ticker, date=days[-2], model_version="v3", score=rank / 100)
+                Prediction(ticker=ticker, date=days[-2], model_version="3", score=rank / 100)
             )
         session.add(
             WatchlistName(

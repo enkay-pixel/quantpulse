@@ -1,9 +1,9 @@
 """When two model versions scored the same date, the *newest* one must win.
 
-`stg_predictions` deduplicates to one score per (ticker, date) and everything downstream
-inherits that choice — the paper book, the track record, the alpha decomposition. Picking
-the wrong row does not fail anything; it just quietly attributes the evidence to a model
-that had already been replaced.
+`stg_predictions` deduplicates to one score per (ticker, date), and `fct_signal_performance`
+inherits that choice. Picking the wrong row does not fail anything; it just quietly attributes
+the evidence to a model that had already been replaced. The paper books read `predictions`
+themselves, by the same rule (docs/specs/model-version-order.md).
 
 `model_version` is varchar, because that is MLflow's own type, and the dedupe originally
 sorted it as text. `'9' > '10'` is true in a string sort, so from version 10 onward the

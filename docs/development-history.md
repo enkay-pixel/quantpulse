@@ -598,6 +598,23 @@ Yahoo's option feed is only trustworthy where contracts actually trade, and it f
     Postgres refuses, so a book on an exact line would have failed the whole build. And the equity
     curve took each day's phase from the comparison, so a live day without an index close drew as
     replay; it now comes from the book's own mart.
+43. **Version 9 counted as newer than version 10 (found 2026-12-27)**: `predictions.model_version`
+    is text, and as text "9" sorts above "10". `stg_predictions` has cast it to a number since
+    2026-08-13, and its comment said why: otherwise the paper book would be driven by a champion
+    already replaced. But the paper books never read that view. They read `predictions` themselves,
+    in text order, and so did six other readers in the API, the advisor brief, `quantpulse status`
+    and the daily pipeline check. Two more, the positions' latest score and `quantpulse
+    sensitivity`, chose no version at all.
+    **Nothing had been affected.** On 2026-12-28 none of the 435,706 stored scores shared its stock
+    and day with another version's. The first replay, or a re-score of the newest session after a
+    promotion or a demotion, could have changed that, and text order would then have been wrong at
+    once in Johannesburg (champion 3, next candidate 27) and Frankfurt (2 and 11).
+    The correct cast in one place is what hid the rest: it read as the problem solved, and its
+    comment named the paper book, so nobody checked what the paper book read. Fixed by writing the
+    order once, in `quantpulse.db.scores`, for every Python reader
+    ([spec](specs/model-version-order.md)); the dbt view and the pipeline check keep the same rule in
+    their own SQL. A rule about stored data has to be checked in every reader of the table, not
+    where it was first written.
 
 ## Fault injection: exercising a path that had never run (2026-08-13)
 
