@@ -15,7 +15,8 @@ order, and so do six other readers. Two more pick no version at all.
 No figure changes today. On 2026-12-28, none of the 435,706 stored scores shares its stock and day
 with another version's, and no market has two versions on one day. Three things can put two there:
 
-- `quantpulse score --replay` on a market whose champion has changed since it was last replayed.
+- `quantpulse score --replay` on a market where a version other than its current champion has scored
+  any day.
 - A promotion dated on or before the newest session, followed by a re-score of that session. A
   retrain that drift starts on a weekday can do this.
 - A demotion, followed by a re-score of the newest session by the older champion.
@@ -65,13 +66,16 @@ change, redeploy, and rebuild the books and marts. The stored scores don't chang
   every day.
 - **P7.** The order looks at the numbers only, never at `model_runs`. After a demotion the withdrawn
   version still has the higher number, so on a day both versions scored, its score stays the one
-  used. Without a replay that is one day at most, the newest session when the older champion takes
-  over again.
+  used. Without a replay, each promotion or demotion leaves at most one such day, the newest session
+  at that moment.
 - **P8.** A version that is not a whole number is an error, never a guess: a Python reader that
   meets one among the scores it chooses from raises, and stores or returns nothing, as `dbt build`
-  already fails on one. MLflow only issues whole numbers.
+  already fails on one. MLflow only issues whole numbers. The script reads the dates in the same
+  query, so there such a version shows as `?` and the rest of the line stays right: a query that
+  failed would be reported as missing prices.
 - **P9.** Another market's versions never matter: adding a score for another market's stock changes
-  no output, except in `quantpulse sensitivity`, which reads every market together.
+  no output, except in `quantpulse sensitivity`, which reads every market together. The same goes
+  for a version P8 refuses: it stops only the readers of its own market.
 - **P10.** Versions are stored and returned as text, as now: `"10"`, not `10`. No field, type or
   table changes.
 
@@ -91,6 +95,9 @@ quantpulse sensitivity
 GET /signals/history/{ticker}   GET /options/{ticker}/idea     GET /predictions/latest
 GET /portfolio/positions        GET /research/brief/{ticker}
 ```
+
+No test runs the script, so P2 and P8 are checked for it by hand before the merge: its query, on a
+test database that holds E3's scores, and again with a version `"v3"` among them.
 
 ## Examples
 
@@ -112,7 +119,8 @@ GET /portfolio/positions        GET /research/brief/{ticker}
   27 is promoted and replayed over the whole history. The books switch to version 27 on all of those
   days, and `fct_portfolio_daily` marks them `backfilled`, because 27 did not exist then. That is
   the honest label, but the live record is gone from the books: only version 3's rows in
-  `predictions` still hold it. Today text order would keep version 3 in the books and hide this.
+  `predictions` still hold it. Today text order would keep version 3 in the books and hide this. A
+  market's first replay does the same when it comes after a second champion.
 - **E7.** On the real data, a rebuild before and after the change gives the same books, to the last
   digit. For checking the result, not for a test.
 
@@ -120,18 +128,32 @@ GET /portfolio/positions        GET /research/brief/{ticker}
 
 - `tests/integration/test_brief.py` stores its scores under version `"v3"`, which P8 refuses. It
   becomes `"3"`.
+- The docstring of `tests/integration/test_prediction_version_order.py` says the paper book inherits
+  `stg_predictions`' choice. It doesn't: the books read `predictions` themselves, by the same rule.
 
 ## Docs and text that change with the code
 
-- `docs/runbook.md`, a warning where it covers scoring and the books: don't run
-  `quantpulse score --replay` on a market whose champion has changed since its first replay, because
-  of E6.
+- `docs/runbook.md`, a new short section on replaying a market, which it doesn't cover today. It
+  warns: don't replay a market once a version other than its current champion has scored any of its
+  days, because of E6. And always pass `--exchange`: without it, `quantpulse score --replay` replays
+  every market.
+- The same warning, or a link to it, where people are told to run the command: `CLAUDE.md` (first
+  champions), [ADR 0005](../adr/0005-exchange-as-a-first-class-dimension.md) step 3, and the
+  `--replay` help text in `cli.py`.
+- `Makefile`: `make bootstrap` ends with a replay of every market, so its help line says it is for an
+  empty database only, as `CLAUDE.md` already does.
+- `docs/runbook.md`, "Rolling back a promotion": the newest session keeps showing the withdrawn
+  version's scores (P7, E5).
 - `docs/runbook.md`, "Comparing the paper books": there are three books, not two. `daily` is the
   baseline, `horizon` differs from it in how often it trades, and `long_only` in having no short
   side. A new book changes exactly one field from the baseline and names it in `varies`, not
   "**only** `rebalance_days`". A rebuild is not "from scratch": it recomputes every day and
   overwrites it, and never removes a row.
 - `CLAUDE.md`, "Paper books": the same three books and the same rule.
+- `docs/roadmap.md`, "Both books are rebuilt on every `portfolio_equity` materialization": all three
+  are.
+- The header comment of `stg_predictions.sql`, which says a text sort there would drive the paper
+  book: it would drive the marts, and the books apply the same rule themselves.
 - The docstring of `GET /portfolio/books`, which says the books "differ only in rebalance
   frequency". It is also the endpoint's published description.
 - `docs/data-dictionary.md`, `predictions`: which version counts when a stock-day has several.
