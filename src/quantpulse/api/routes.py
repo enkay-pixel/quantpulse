@@ -47,6 +47,7 @@ from quantpulse.db import (
     Price,
     UniverseMember,
 )
+from quantpulse.db.scores import newest_ranking, newest_scores
 from quantpulse.ml.metrics import TRADING_DAYS_PER_YEAR, max_drawdown, sharpe_ratio
 from quantpulse.research.brief import compose, gather
 
@@ -324,17 +325,15 @@ def option_idea(ticker: str, session: SessionDep) -> schemas.OptionIdeaOut:
     latest_pred_date = session.scalar(
         select(func.max(Prediction.date)).where(Prediction.ticker == ticker)
     )
-    score = session.scalar(
-        select(Prediction.score)
-        .where(Prediction.ticker == ticker, Prediction.date == latest_pred_date)
-        .order_by(Prediction.model_version.desc())
-        .limit(1)
-    )
+    newest = session.execute(
+        newest_scores(Prediction.ticker == ticker, Prediction.date == latest_pred_date)
+    ).first()
     snapshot = session.scalar(
         select(func.max(OptionQuote.snapshot_date)).where(OptionQuote.ticker == ticker)
     )
-    if score is None or snapshot is None:
+    if newest is None or snapshot is None:
         return empty
+    score = newest.score
 
     # Prefer the nearest expiry ~2 weeks out so the 21d view has time to play out;
     # if the snapshot only holds short-dated weeklies, fall back to the longest one.
@@ -402,13 +401,7 @@ def option_idea(ticker: str, session: SessionDep) -> schemas.OptionIdeaOut:
 def signal_history(ticker: str, session: SessionDep) -> schemas.SignalSeries:
     """The model's score trail for one ticker (newest model version per date)."""
     ticker = ticker.upper()
-    rows = session.execute(
-        text(
-            "SELECT DISTINCT ON (date) date, score, model_version FROM predictions "
-            "WHERE ticker = :ticker ORDER BY date, model_version DESC"
-        ),
-        {"ticker": ticker},
-    ).all()
+    rows = session.execute(newest_scores(Prediction.ticker == ticker)).all()
     return schemas.SignalSeries(
         ticker=ticker,
         points=[
@@ -422,29 +415,12 @@ def signal_history(ticker: str, session: SessionDep) -> schemas.SignalSeries:
 def latest_predictions(session: SessionDep, exchange: ExchangeDep) -> schemas.PredictionsOut:
     """The model's newest forecasts for one market: each stock's predicted return over the next
     21 trading days (about a month), ranked strongest first. Research output, not advice."""
-    members = select(UniverseMember.ticker).where(UniverseMember.exchange == exchange)
-    latest_date = session.scalar(
-        select(func.max(Prediction.date)).where(Prediction.ticker.in_(members))
-    )
-    if latest_date is None:
+    rows = session.execute(newest_ranking(exchange)).all()
+    if not rows:
         return schemas.PredictionsOut(date=None, model_version=None, rows=[])
-    latest_version = session.scalar(
-        select(func.max(Prediction.model_version)).where(
-            Prediction.date == latest_date, Prediction.ticker.in_(members)
-        )
-    )
-    rows = session.scalars(
-        select(Prediction)
-        .where(
-            Prediction.date == latest_date,
-            Prediction.model_version == latest_version,
-            Prediction.ticker.in_(members),
-        )
-        .order_by(Prediction.score.desc())
-    ).all()
     return schemas.PredictionsOut(
-        date=latest_date,
-        model_version=latest_version,
+        date=rows[0].date,
+        model_version=rows[0].model_version,
         rows=[
             schemas.PredictionRow(ticker=r.ticker, score=r.score, rank=i + 1)
             for i, r in enumerate(rows)
@@ -542,8 +518,9 @@ def exchanges(session: SessionDep) -> list[schemas.ExchangeOut]:
 def portfolio_books(session: SessionDep, exchange: ExchangeDep) -> schemas.BookComparison:
     """Compare the paper books that run over the same predictions.
 
-    They differ only in rebalance frequency, so the spread between them is a clean
-    read on how fast the signal decays and what the extra churn costs.
+    `daily` is the baseline, and each other book changes one thing from it: `horizon` trades every
+    21 days instead of every day, and `long_only` has no short side. So the gap between a book and
+    `daily` comes from that one thing.
     """
     import pandas as pd
 
@@ -1128,10 +1105,8 @@ def portfolio_positions(session: SessionDep, exchange: ExchangeDep) -> schemas.P
     )
     scores = {
         p.ticker: p.score
-        for p in session.scalars(
-            select(Prediction).where(
-                Prediction.date == latest_pred_date, Prediction.ticker.in_(tickers)
-            )
+        for p in session.execute(
+            newest_scores(Prediction.date == latest_pred_date, Prediction.ticker.in_(tickers))
         )
     }
     rows = [

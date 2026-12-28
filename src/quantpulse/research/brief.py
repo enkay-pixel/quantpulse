@@ -22,6 +22,7 @@ from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.orm import Session
 
 from quantpulse.data.calendar import get_exchange
+from quantpulse.db.scores import newest_ranking
 from quantpulse.ml.portfolio import DAILY_BOOK
 
 DISCLAIMER = (
@@ -598,26 +599,14 @@ def gather(session: Session, ticker: str) -> Evidence | None:
     _price_evidence(e, [(r[0], float(r[1])) for r in rows])
 
     if e.followed_by == "model":
-        # The newest forecast day and model version for this market, as /predictions/latest reads.
-        ranked = session.execute(
-            text(
-                "WITH members AS (SELECT ticker FROM universe WHERE exchange = :ex), "
-                "latest AS (SELECT max(date) AS d FROM predictions "
-                "WHERE ticker IN (SELECT ticker FROM members)), "
-                "version AS (SELECT max(model_version) AS v FROM predictions, latest "
-                "WHERE date = latest.d AND ticker IN (SELECT ticker FROM members)) "
-                "SELECT p.ticker, p.date FROM predictions p, latest, version "
-                "WHERE p.date = latest.d AND p.model_version = version.v "
-                "AND p.ticker IN (SELECT ticker FROM members) ORDER BY p.score DESC"
-            ),
-            {"ex": e.exchange},
-        ).all()
-        order = [r[0] for r in ranked]
+        # The list /predictions/latest gives.
+        ranked = session.execute(newest_ranking(e.exchange)).all()
+        order = [r.ticker for r in ranked]
         if ticker in order:
             e.model_rank, e.model_count, e.model_date = (
                 order.index(ticker) + 1,
                 len(order),
-                ranked[0][1],
+                ranked[0].date,
             )
         book = _one(
             session,

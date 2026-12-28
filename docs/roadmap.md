@@ -203,7 +203,7 @@ champion's true out-of-sample Sharpe was 0.21. Read the table as *"trading daily
 value through costs"* — a mechanical conclusion that holds regardless of whether the
 signal is any good — and not as *"this earns 14% a year."*
 
-Both books are rebuilt on every `portfolio_equity` materialization, stored in
+All three books are rebuilt on every `portfolio_equity` materialization, stored in
 `portfolio_snapshots` keyed by `variant`, and compared at `GET /portfolio/books`. The
 dashboard and every dbt mart still describe the `daily` book, so the evidence layer is
 unchanged.
