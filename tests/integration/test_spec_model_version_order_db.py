@@ -7,6 +7,8 @@
   the spec's Terms, or by reading the same market with only the rows that count.
 - The others take one example or one edge that the spec names, with its figures written out.
 
+The last test is about a number the spec doesn't state, and names its own source.
+
 `scripts/check-daily-pipeline.sh` is a reader too. The spec has it checked by hand.
 """
 
@@ -995,9 +997,12 @@ def test_p8_dbt_build_fails_on_it(
 
 # --- P9: another market's versions ---------------------------------------------------------------
 
-#: Johannesburg's scores next to New York's: a higher version, a newer day, and one P8 refuses.
+#: Johannesburg's scores next to New York's: a higher version, New York's own newest version on its
+#: newest day, a newer day, and a version P8 refuses. Each market numbers its models from 1, so two
+#: markets on the same version is an ordinary day.
 ABROAD = {
     "a higher version": [s for d in SCORED for s in everyone(d, "150", tickers=ZA)],
+    "the same version on the same day": everyone(FRIDAY, "10", tickers=ZA),
     "a newer day": everyone(MONDAY, "4", tickers=ZA),
     "a refused version": everyone(FRIDAY, "v3", tickers=ZA),
 }
@@ -1083,3 +1088,26 @@ def test_p10_no_versions_column_changes_type(readers: Readers) -> None:
         "model_runs": ("character varying", 64),
         "option_book_positions": ("character varying", 64),
     }
+
+
+# --- Not a property of the spec ------------------------------------------------------------------
+
+
+def test_sensitivity_measures_the_21_days_a_score_forecasts(readers: Readers) -> None:
+    """The number is the glossary's, not the spec's. docs/glossary.md, `score`: "The return the
+    model predicts for the stock over the next 21 trading days (about a month)."
+
+    `quantpulse sensitivity` compares a score with the return that followed. So a day's scores
+    count once 21 sessions have followed it, and after 20 they still change nothing.
+    """
+    earlier = [s for day in (SCORED[0], SCORED[2]) for s in everyone(day, "10")]
+    readers.store(earlier)
+    without = readers.sensitivity()
+
+    counts = {}
+    for sessions_since in (20, 21):
+        # The only scored day of its month, so the sweep trades on it if it can.
+        day = SESSIONS[-1 - sessions_since]
+        readers.store(earlier + everyone(day, "10"))
+        counts[sessions_since] = readers.sensitivity() != without
+    assert counts == {20: False, 21: True}
