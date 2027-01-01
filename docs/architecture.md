@@ -274,9 +274,13 @@ local-first platform actually hits:
   is correct there, and failing on it kept the check red every night from 2026-10-28, when
   Frankfurt, Paris and Amsterdam's first candidates missed the gate.
 - `predictions_cover_priced_listings` (asset check) — fails when a market's newest scored
-  session left out more than one listing that had a bar. Processing scores what has arrived by
-  19:00 New York, so a late vendor leaves the rest unscored: New York's 2026-10-23 was scored
-  on 33 of 50 ([finding](findings/partial-cross-sections.md)).
+  session left out more than one listing that had a bar, or scored fewer than 80% of them.
+  Processing scores what has arrived by 19:00 New York, so a late vendor leaves the rest
+  unscored: New York's 2026-10-23 was scored on 33 of 50
+  ([finding](findings/partial-cross-sections.md)). A stock that missed a day can't be scored 1, 5,
+  21 and 63 sessions later, and nothing can repair that night. So the first part doesn't count
+  those stocks: they are listed apart, under `unscored_after_gap`. The 80% counts every stock,
+  whatever the reason ([spec](specs/unscored-after-gap.md)).
 - `late_bars_rescore_sensor` — runs `rescore_job` (features and predictions only) when bars
   land after their session was scored. Scoring re-scores only the newest date, so this fills
   the late names while the session is still the newest and before its book row exists. Three

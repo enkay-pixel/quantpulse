@@ -140,6 +140,10 @@ owner chose it on 2026-10-24. As proposed, then built:
    seen the morning it happens. Today neither shows it: the status report counts prices, not
    predictions.
 
+   *Exception, agreed by the owner on 2026-12-31:* the check doesn't count a stock that a missing
+   day 1, 5, 21 or 63 sessions earlier made unscorable, and lists it apart. It also fails whenever
+   fewer than 80% of the priced stocks were scored ([spec](../specs/unscored-after-gap.md)).
+
 **As built:**
 
 - `catchup.latest_training_day` now returns the newest session with a bar stored before the
