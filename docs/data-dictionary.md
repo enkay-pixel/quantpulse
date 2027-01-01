@@ -31,7 +31,7 @@ Python, so a DB CHECK would duplicate that and force a migration on every new ma
 | `universe` | ticker | Tradable universe with metadata (name, type stock/etf, active flag, **exchange** — the source of truth for which market a ticker belongs to, and **last_session**, the last session a delisted ticker traded, NULL while listed). A delisted ticker stays active so its history keeps training; ingest, catch-up, coverage and the completeness check stop expecting a bar from it after its last session. Set from `delisted:` in `configs/universe.yaml` (since 2026-12-04) |
 | `prices` | (ticker, date) | Daily OHLCV bars, adjusted; source column, always `yfinance` (the constraint still admits `stooq`, from a fallback removed 2026-10-13). Vendor unit glitches repaired on write (see `data/cleaning.py`) |
 | `features` | (ticker, date) | Engineered features; cross-sectional ranks are computed **within** each exchange |
-| `predictions` | (ticker, date, model_version) | Champion-model forward-return scores, per market's own champion |
+| `predictions` | (ticker, date, model_version) | Champion-model forward-return scores, per market's own champion. When several versions scored the same stock and day, the highest version number counts, compared as a number although `model_version` is text ([spec](specs/model-version-order.md)) |
 | `model_runs` | run id | Training/evaluation/promotion audit log (metrics, decision, MLflow run id, **exchange**). Append-only: a `demotion` row withdraws *its own version's* promotion (the prior champion stands). `metrics` also carries audit strings — the holdout window (`holdout_start/end/days`) and demotion reasons — which the API filters to numbers |
 | `drift_metrics` | (date, **exchange**, metric) | KS/PSI feature drift, measured **per market** — pooling halved the signal and hid its size (incident 28). Rows written before 2026-08-11 carry `exchange = 'POOLED'`: they measured both markets mixed and belong to neither, so queries filtering by a real market code correctly skip them |
 | `portfolio_snapshots` | **(date, exchange, variant)** | Simulated paper-book equity, exposure, turnover. Several *books* (`daily` / `horizon` / `long_only`) run per market — see [architecture.md](architecture.md) |
@@ -71,10 +71,10 @@ any sample size.
 | `fct_daily_returns` | (ticker, exchange, date) | Simple returns + 21-day rolling volatility/mean |
 | `fct_signal_performance` | (date, exchange, signal_quintile) | Next-day realized return per signal quintile (1 = strongest), ranked **within each market** — model-skill readout |
 | `fct_portfolio_daily` | (date, exchange) | Portfolio with cumulative return, running drawdown, rolling 63d Sharpe, and evidence `phase`, all partitioned per market. **Three phases**: `replay` (before the first promotion), `backfilled` (a day scored by a champion promoted *after* it — in-sample, so excluded from the live record), `live` (genuinely out-of-sample) |
-| `fct_portfolio_vs_benchmark` | (date, exchange) | Strategy equity vs that market's benchmark (SPY / STX40.JO) indexed to the portfolio's first date. Joins the benchmark on date **inner**, so a day the vendor has no benchmark bar for is dropped rather than nulled — see the note below |
+| `fct_portfolio_vs_benchmark` | (date, exchange) | Strategy equity vs that market's benchmark (SPY / STX40.JO), over the same days. `benchmark_daily_return` runs from the index's close on `date` to its close on the market's next date, as the book's return does; `benchmark_equity` is that later close over the index's close on the first row's `date`, so the first row already includes one day's return. A day without both closes is dropped rather than nulled — see the note below |
 | `fct_track_record` | (exchange, phase) | Per-phase performance summary — the `live` row is the honest out-of-sample record |
 | `dim_universe` | ticker | Members with exchange and price-coverage metadata |
-| `fct_alpha_beta` | (exchange, phase) | CAPM decomposition vs the market's benchmark: beta, annualized alpha, R², tracking error, information ratio (Postgres regression aggregates over excess returns) |
+| `fct_alpha_beta` | (exchange, phase) | CAPM decomposition vs the market's benchmark: beta (the market exposure left in a book that holds equal money long and short), annualized alpha, R², tracking error, information ratio (Postgres regression aggregates over excess returns) |
 | `fct_option_summary` | (ticker, snapshot_date) | ATM implied volatility and put/call open-interest ratio (NYSE) |
 | `fct_iv_surface` | (ticker, snapshot_date, expiry, option_type, moneyness_bucket) | Mean IV — the volatility smile/skew and term structure (NYSE) |
 | `fct_gamma_by_strike` | (snapshot_date, ticker, strike) | Option dollar gamma per 1% move (gamma × OI × 100 × spot² × 0.01), calls and puts apart, over live contracts with a sane IV — the stock a hedger would trade if a dealer were on the other side of every contract. The one definition the positioning mart and the strike chart read (NYSE) |
@@ -84,10 +84,11 @@ any sample size.
 ### Why two marts can disagree about the live day count
 
 `fct_track_record` counts a day if the paper book has a row for it. `fct_alpha_beta` and
-`fct_portfolio_vs_benchmark` additionally need a **benchmark** bar for that date, and they
-inner-join to get it — so a day the vendor is missing the benchmark for disappears from
-those two while remaining in the track record. The counts then differ by one, with nothing
-on screen explaining it.
+`fct_portfolio_vs_benchmark` additionally need a **benchmark** close on that date and on the
+market's next one, and they inner-join to get them. So one session without a benchmark bar
+costs those two marts two days, the one before it and itself, while both remain in the track
+record. The counts then differ by two, with nothing on screen explaining it. They differ by one
+while the benchmark's newest bar is late: the newest book day has no row until it arrives.
 
 The `benchmark_freshness` asset check now catches this at ingest rather than leaving it to
 be noticed by hand-comparing day counts. It reports any session a market ingested that its

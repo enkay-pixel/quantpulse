@@ -89,7 +89,10 @@ buy/sell/allocation advice; keep the "not investment advice" framing intact.
   of theirs has cleared the gate. A first champion promoted by the weekly retrain still needs its
   history replay-scored by hand (`quantpulse score --replay --exchange X`, ADR 0005's step 3):
   nightly scoring reaches back only 30 days for a market never scored before, so without the
-  replay its books start a month ago. Frankfurt's was replayed on 2026-10-31.
+  replay its books start a month ago. Frankfurt's was replayed on 2026-10-31. Never replay a
+  market once a version other than its current champion has scored any of its days: the books lose
+  their live record. Always pass `--exchange`, or every market is replayed
+  ([runbook](docs/runbook.md#replaying-a-market)).
   XNYS v1 was **demoted 2026-08-23**: it was fitted two days before a backfill
   tripled the panel, so it specialised on the evaluation window, re-scored at IC 0.1777 and
   blocked five retrains while the live book lost money
@@ -543,13 +546,14 @@ daily-vs-horizon gap to be trading cost rather than signal decay.
 
 ## Paper books (don't collapse them)
 
-`ml/portfolio.py` runs TWO books over the same predictions, stored in
-`portfolio_snapshots` keyed by `variant`: `daily` (rebalances daily) and `horizon`
-(every 21 days, matching the model's forecast horizon). They must differ in
-**rebalance_days only** — a unit test enforces it, because a book differing in two ways
-can't attribute its own results. Measured: daily 7.8%/0.73 Sharpe vs horizon
-14.4%/1.31, and 85% of that gap is trading cost, not signal decay. dbt + dashboard pin
-`variant = 'daily'` (in `stg_portfolio_snapshots`); compare at `GET /portfolio/books`.
+`ml/portfolio.py` runs THREE books over the same predictions, stored in
+`portfolio_snapshots` keyed by `variant`: `daily` (the baseline, rebalances daily), `horizon`
+(every 21 days, matching the model's forecast horizon) and `long_only` (no short side). Each
+must change **exactly one field** from the baseline and name it in `varies` — a unit test
+enforces it, because a book differing in two ways can't attribute its own results. Measured:
+daily 7.8%/0.73 Sharpe vs horizon 14.4%/1.31, and 85% of that gap is trading cost, not signal
+decay. dbt + dashboard pin `variant = 'daily'` (in `stg_portfolio_snapshots`); compare at
+`GET /portfolio/books`.
 Costs: every book charges 0.05% of each unit bought or sold (the flat cost,
 `COST_PER_TURNOVER` per unit of one-way turnover), plus its market's transaction tax from
 `Exchange.transaction_taxes` (London, Johannesburg, Paris and Zurich;

@@ -1,11 +1,16 @@
 -- CAPM decomposition of the strategy against its market's benchmark, per evidence phase.
 --
--- Comparing a market-neutral long/short book to the index's raw return is apples to
--- oranges: the strategy deliberately gives up market beta, so it "should" trail the index
--- in a bull run. What actually matters is how much market exposure it carries (beta,
--- ideally ~0) and what it earns independently of the market (alpha), plus how reliably it
--- does so (information ratio). Postgres' built-in regression aggregates do the fit:
--- regr_slope(Y, X) with Y = strategy excess return, X = benchmark excess return.
+-- The book holds equal money long and short, so comparing it to the index's raw return is
+-- apples to oranges: it "should" trail the index in a bull run. Equal money is not the same
+-- as no market exposure, because the stocks it buys can move with the market more than the
+-- ones it shorts. Beta measures the exposure that is left, alpha what the book earns
+-- independently of the market, and the information ratio how reliably it beats the index.
+-- Postgres' built-in regression aggregates do the fit: regr_slope(Y, X) with
+-- Y = strategy excess return, X = benchmark excess return.
+--
+-- Both returns cover the same day: from close `date` to the market's next close
+-- (fct_portfolio_vs_benchmark). A day without both index closes has no row there and is not
+-- counted here.
 --
 -- Every output here is a regression statistic, so all of them are nulled below
 -- `min_days_for_ratios`: a three-day window produced beta -0.07 and alpha -103%/yr,
@@ -16,7 +21,7 @@
 -- Note alpha and `information_ratio` answer different questions and can disagree in sign:
 -- alpha is beta-adjusted (what is left once market exposure is removed) while the
 -- information ratio is benchmark-relative (raw active return over tracking error). For a
--- deliberately market-neutral book in a rising market, a positive alpha beside a negative
+-- book with little market exposure in a rising market, a positive alpha beside a negative
 -- information ratio is the expected result, not a contradiction.
 {% set rf = var('risk_free_rate', 0.04) %}
 {% set min_days = var('min_days_for_ratios', 20) %}
@@ -32,7 +37,6 @@ with joined as (
     -- Joining on date alone would pair every market's return with every other's.
     inner join {{ ref('fct_portfolio_daily') }} as p
         on b.date = p.date and b.exchange = p.exchange
-    where b.benchmark_daily_return is not null
 ),
 
 excess as (
@@ -59,17 +63,22 @@ select
     -- "earned this" and "cannot tell yet". `min_days` alone never catches that, because it
     -- gates on how many days exist and not on whether they resolve anything.
     --   SE(a) = sqrt( SSE/(n-2) * (1/n + avgx^2/Sxx) ),  SSE = Syy - Sxy^2/Sxx
+    -- SSE is never negative, but when the fit leaves nothing over it rounds to either side of
+    -- zero, and Postgres refuses the square root of a negative number. Hence greatest().
     case
         when count(*) >= {{ min_days }} and count(*) > 2 and regr_sxx(rp, rb) > 0
             then sqrt(
-                (regr_syy(rp, rb) - regr_sxy(rp, rb) * regr_sxy(rp, rb) / regr_sxx(rp, rb))
+                greatest(
+                    regr_syy(rp, rb) - regr_sxy(rp, rb) * regr_sxy(rp, rb) / regr_sxx(rp, rb), 0
+                )
                 / (count(*) - 2)
                 * (1.0 / count(*) + regr_avgx(rp, rb) * regr_avgx(rp, rb) / regr_sxx(rp, rb))
             ) * 252
     end as alpha_std_error_annualized,
     -- Intercept over its standard error. Above ~2 in absolute value the alpha is
     -- distinguishable from zero at roughly two sigma; below it, the window has not
-    -- separated the signal from noise whatever the headline number says.
+    -- separated the signal from noise whatever the headline number says. Null when the fit
+    -- leaves nothing over: there is no error to divide by.
     case
         when count(*) >= {{ min_days }} and count(*) > 2 and regr_sxx(rp, rb) > 0
             and (regr_syy(rp, rb) - regr_sxy(rp, rb) * regr_sxy(rp, rb) / regr_sxx(rp, rb)) > 0

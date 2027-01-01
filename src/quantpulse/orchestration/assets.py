@@ -173,7 +173,7 @@ def benchmark_freshness() -> dg.AssetCheckResult:
     clears 0.8 comfortably and never retries, and the per-ticker completeness ratio gives a
     single absent day 0.967 against a 0.95 threshold. Both correctly ignore one missing
     ticker. But when that ticker is the benchmark, the inner joins in `fct_alpha_beta` and
-    `fct_portfolio_vs_benchmark` drop the entire day from the CAPM decomposition, so the
+    `fct_portfolio_vs_benchmark` drop two days from the CAPM decomposition, so the
     gap only shows up as two marts quietly disagreeing about the live day count.
 
     Non-blocking on purpose: a stale benchmark makes the alpha numbers thinner, not wrong,

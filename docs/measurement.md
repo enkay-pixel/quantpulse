@@ -112,8 +112,8 @@ unread if it fails with no defect found.
 
 A model fitted on a past day is reproduced from the rows stored by then (`build_dataset(...,
 known_by=...)`), not from today's frame cut at its holdout end. The two differ before the cut: a bar
-stored after the fit restores the feature rows and labels its absence had left out, and changes the
-ranks of every other ticker on those dates, so today's frame trains on rows the model never saw.
+stored after the fit restores the feature rows and labels its absence had left out, and can change
+the ranks of the other tickers on those dates, so today's frame trains on rows the model never saw.
 Build each origin's panel from the bars stored by its date.
 
 Until features and labels moved to the trading calendar ([spec](specs/trading-calendar.md), feature

@@ -134,7 +134,7 @@
   "beta": {
     "label": "Moves with the market",
     "meaning": "How much the book tends to move when the market's index moves 1%.",
-    "read": "0 means it does not follow the market at all, which is the design here; 1 means it moves one-for-one.",
+    "read": "0 means it does not follow the market at all; 1 means it moves one-for-one. The book holds equal money long and short, and this shows how much market exposure is left.",
     "term": "beta"
   },
   "bid": {
@@ -482,7 +482,7 @@
   "information_ratio": {
     "label": "Return over the index per unit of difference",
     "meaning": "The book's return above the index, divided by how differently it moves.",
-    "read": "A market-neutral book scores badly on this by construction while the index rises; read alpha instead.",
+    "read": "A book that holds equal money long and short tends to score badly on this while the index rises; read alpha instead.",
     "term": "information ratio"
   },
   "is_current": {

@@ -16,8 +16,8 @@ variations are not comparable to each other — they differ in two things. Compa
 the baseline.
 
 Capital convention matches `ml.backtest`: gross exposure 1.0 in every book. Long/short
-splits it `SIDE_WEIGHT` per side and nets to zero market exposure; long-only puts all of it
-in the top quantile and is fully exposed by construction. Books never mix exchanges, so
+splits it `SIDE_WEIGHT` per side, equal money long and short; long-only puts all of it in the
+top quantile and is fully exposed to the market by construction. Books never mix exchanges, so
 they never mix currencies or sessions.
 """
 
@@ -33,6 +33,7 @@ from sqlalchemy.orm import Session
 
 from quantpulse.data.calendar import DEFAULT_EXCHANGE, get_exchange
 from quantpulse.db import PortfolioSnapshot
+from quantpulse.db.scores import in_market, newest_scores, newest_version
 from quantpulse.ml.costs import transaction_tax
 from quantpulse.ml.metrics import TRADING_DAYS_PER_YEAR
 from quantpulse.utils import chunked
@@ -104,14 +105,7 @@ def baseline_for(exchange: str = DEFAULT_EXCHANGE) -> BookConfig:
 
 def _load_frames(engine: Engine, exchange: str) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Predictions and prices for one market. Books never mix currencies or sessions."""
-    preds = pd.read_sql(
-        # If several model versions scored the same date, keep the newest.
-        "SELECT DISTINCT ON (p.ticker, p.date) p.ticker, p.date, p.model_version, p.score "
-        "FROM predictions p JOIN universe u ON u.ticker = p.ticker AND u.exchange = %(ex)s "
-        "ORDER BY p.ticker, p.date, p.model_version DESC",
-        engine,
-        params={"ex": exchange},
-    )
+    preds = pd.read_sql(newest_scores(in_market(exchange)), engine)
     prices = pd.read_sql(
         "SELECT p.ticker, p.date, p.close FROM prices p "
         "JOIN universe u ON u.ticker = p.ticker AND u.exchange = %(ex)s "
@@ -126,8 +120,8 @@ def _form_positions(group: pd.DataFrame, cfg: BookConfig) -> dict[str, float] | 
     """Equal-weight book from score quantiles, or None if a required side is empty.
 
     Both constructions deploy the same gross capital (1.0), so their returns are
-    comparable: long/short splits it 0.5 per side and nets to zero market exposure;
-    long-only puts all of it in the top quantile and is fully exposed by construction.
+    comparable: long/short splits it 0.5 per side, equal money long and short;
+    long-only puts all of it in the top quantile and is fully exposed to the market.
     That exposure difference is the thing being measured, not a confound.
     """
     long_thr = group["score"].quantile(1 - cfg.long_q)
@@ -201,6 +195,12 @@ def build_book(
         net = gross - cfg.cost_per_turnover * turnover - tax - daily_borrow
         equity *= 1 + net
 
+        # A traded day's stocks can come from different versions. The day carries the newest, or a
+        # ticker's name would decide it, and with it whether the marts call the day live. Which
+        # version belongs on a held day is open, and nothing reads that one.
+        versions = group["model_version"]
+        version = newest_version(versions.unique()) if rebalancing else versions.iloc[0]
+
         snapshots.append(
             {
                 "date": date,
@@ -212,7 +212,7 @@ def build_book(
                 "net_exposure": float(sum(positions.values())),
                 "turnover": float(turnover),
                 "positions": {t: round(w, 6) for t, w in positions.items()},
-                "model_version": str(group["model_version"].iloc[0]),
+                "model_version": str(version),
             }
         )
     return snapshots

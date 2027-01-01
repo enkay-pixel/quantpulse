@@ -13,7 +13,7 @@ ENV VITE_API_URL=$VITE_API_URL
 RUN npm run build
 
 # Serve stage: static files behind nginx.
-FROM nginx:1.31.10-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae
+FROM nginx:1.31.11-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
 # The image's start-up step that adds an IPv6 listener only edits the stock default.conf, which is
 # replaced below. To decide that, it asks apk for nginx's manifest, and this image's apk can fetch
 # a package index over the network to answer, with no timeout: a stalled download left nginx

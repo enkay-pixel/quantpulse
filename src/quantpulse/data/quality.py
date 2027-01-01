@@ -91,8 +91,8 @@ def benchmark_gaps(
     `completeness` above cannot see this: it judges every ticker against the same ratio, so
     a single absent day passes comfortably. That is right for one ticker among many and
     wrong for the benchmark, which `fct_alpha_beta` and `fct_portfolio_vs_benchmark` join
-    inner — each missing bar drops a whole day from the CAPM decomposition while the track
-    record keeps it, leaving the two marts disagreeing about the live day count. Hence zero
+    inner — each missing bar drops two days from the CAPM decomposition while the track
+    record keeps them, leaving the two marts disagreeing about the live day count. Hence zero
     tolerance here.
 
     Compared against sessions the market actually ingested, not the exchange calendar. A day

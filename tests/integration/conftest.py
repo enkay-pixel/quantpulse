@@ -17,6 +17,7 @@ from sqlalchemy.exc import OperationalError
 from quantpulse.config import Settings
 
 PROJECT_ROOT = Path(__file__).parents[2]
+FAILED = ("error", "fail")  # a dbt model or test; whatever comes after it is "skipped"
 
 
 @pytest.fixture(scope="session")
@@ -96,8 +97,11 @@ def db_engine(test_db_url: str) -> Iterator[Engine]:
     assert leaked == 0, f"{leaked} connection(s) still checked out when the test finished"
 
 
-def _run_dbt_build(db_url: str, select: str | None = None) -> None:
-    """`dbt build` against the test database, optionally narrowed with `--select`."""
+def _run_dbt_build(db_url: str, select: str | None = None, command: str = "build") -> None:
+    """`dbt build` against the test database, optionally narrowed with `--select`.
+
+    `command="run"` builds the models without dbt's own tests, for rows those tests refuse.
+    """
     from dbt.cli.main import dbtRunner
 
     transform = PROJECT_ROOT / "transform"
@@ -109,14 +113,19 @@ def _run_dbt_build(db_url: str, select: str | None = None) -> None:
         "POSTGRES_PASSWORD": url.password or "quantpulse",
         "POSTGRES_DB": url.database,
     }
-    args = ["build", "--project-dir", str(transform), "--profiles-dir", str(transform)]
+    args = [command, "--project-dir", str(transform), "--profiles-dir", str(transform)]
     if select:
         args += ["--select", select]
     old = {k: os.environ.get(k) for k in env}
     os.environ.update(env)
     try:
         result = dbtRunner().invoke(args)
-        assert result.success, f"dbt build failed in test DB: {result.exception}"
+        if not result.success:
+            # Name what failed: a dbt error in one model is otherwise only in the captured log.
+            failed = [
+                f"{r.node.name}: {r.message}" for r in result.result or () if r.status in FAILED
+            ]
+            raise AssertionError(f"dbt {command} failed in test DB: {result.exception or failed}")
     finally:
         for key, value in old.items():
             if value is None:

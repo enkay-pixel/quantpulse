@@ -117,6 +117,10 @@ while read -r code expected proc_expected version; do
     [ -n "${code:-}" ] || continue
     # predictions carries no exchange column, so every stage scopes through universe. An
     # unscoped max() here would report whichever market ingested last for both of them.
+    #
+    # The version is the day's highest number, the rule quantpulse.db.scores holds for the
+    # package (docs/specs/model-version-order.md): as text, 9 would beat 10. A version that is not
+    # a whole number shows as ?, and is never cast, because a failed query reads as missing prices.
     row=$(psql_q "
         SELECT coalesce((SELECT max(p.date)::text FROM prices p JOIN universe u
                          ON u.ticker=p.ticker AND u.exchange='$code'),'none')||'|'||
@@ -125,7 +129,10 @@ while read -r code expected proc_expected version; do
                          WHERE f.feature_version='$version'),'none')||'|'||
                coalesce((SELECT max(pr.date)::text FROM predictions pr JOIN universe u
                          ON u.ticker=pr.ticker AND u.exchange='$code'),'none')||'|'||
-               coalesce((SELECT max(pr.model_version) FROM predictions pr JOIN universe u
+               coalesce((SELECT CASE WHEN bool_and(pr.model_version ~ '^[0-9]+\$')
+                                     THEN max(CASE WHEN pr.model_version ~ '^[0-9]+\$'
+                                                   THEN pr.model_version::numeric END)::text END
+                         FROM predictions pr JOIN universe u
                          ON u.ticker=pr.ticker AND u.exchange='$code'
                          WHERE pr.date=(SELECT max(pr2.date) FROM predictions pr2 JOIN universe u2
                                         ON u2.ticker=pr2.ticker AND u2.exchange='$code')),'?')||'|'||

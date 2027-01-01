@@ -1211,19 +1211,25 @@ def _baseline(exchange: str | None) -> None:
 def _sensitivity() -> None:
     """Report how the backtest holds up across trading-cost and borrow assumptions."""
     import pandas as pd
+    from sqlalchemy import func, select
 
-    from quantpulse.db import get_engine
+    from quantpulse.db import Price, get_engine
+    from quantpulse.db.scores import newest_scores
     from quantpulse.ml.sensitivity import breakeven_cost, cost_sensitivity
 
+    scores = newest_scores().subquery()
+    in_21_days = func.lead(Price.close, 21).over(partition_by=Price.ticker, order_by=Price.date)
+    returns = select(
+        Price.ticker, Price.date, (in_21_days / Price.close - 1).label("fwd_ret")
+    ).subquery()
     panel = pd.read_sql(
-        "SELECT p.date, p.ticker, p.score AS pred, f.fwd_ret FROM predictions p JOIN ("
-        "  SELECT ticker, date, lead(close, 21) OVER (PARTITION BY ticker ORDER BY date)"
-        "   / close - 1 AS fwd_ret FROM prices"
-        ") f ON f.ticker = p.ticker AND f.date = p.date WHERE f.fwd_ret IS NOT NULL",
+        select(scores.c.date, scores.c.ticker, scores.c.score.label("pred"), returns.c.fwd_ret)
+        .join(returns, (returns.c.ticker == scores.c.ticker) & (returns.c.date == scores.c.date))
+        .where(returns.c.fwd_ret.is_not(None)),
         get_engine(),
     )
     if panel.empty:
-        logger.error("No scored panel available — run `quantpulse score --replay` first")
+        logger.error('No scored panel available — see docs/runbook.md, "Replaying a market", first')
         sys.exit(1)
 
     rows = cost_sensitivity(panel)
@@ -1415,7 +1421,10 @@ def main(argv: list[str] | None = None) -> None:
     score.add_argument(
         "--replay",
         action="store_true",
-        help="Score the full feature history (pre-champion dates are an in-sample replay)",
+        help="Score the full feature history (pre-champion dates are an in-sample replay). Always "
+        "name one market with --exchange, or every market is replayed. Never replay a market once "
+        "a version other than its current champion has scored any of its days: the paper books "
+        "lose their live record (docs/runbook.md, Replaying a market)",
     )
     score.add_argument("--exchange", default=None, help="Limit to one market, e.g. XJSE")
 

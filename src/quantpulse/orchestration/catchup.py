@@ -339,7 +339,7 @@ def ticker_gap_days(expected: list[dt.date], exchange: str = DEFAULT_EXCHANGE) -
     that did not arrive are never asked for again. That costs more than the missing rows:
     a missing day leaves out those tickers' feature rows on it and 1, 5, 21 and 63 sessions later,
     so they are not scored on those days. The market's benchmark is one such ticker, and its absence
-    also drops the whole day from the marts that join on it.
+    also drops two days from the marts that join on it.
 
     Considers only sessions the market actually ingested. A day with no data at all belongs
     to `missing_trading_days`; requesting it here as well would spend the session's retry

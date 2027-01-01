@@ -19,6 +19,7 @@ from quantpulse.data.calendar import (
     market_today,
     trading_days,
 )
+from quantpulse.db.scores import newest_day
 
 RECENT_SESSIONS = 5
 
@@ -88,13 +89,7 @@ def market_status(engine: Engine, exchange: str) -> MarketStatus:
             ),
             {**params, "version": FEATURE_VERSION},
         ).scalar()
-        pred = conn.execute(
-            text(
-                "SELECT p.date, max(p.model_version) FROM predictions p JOIN universe u "
-                "USING (ticker) WHERE u.exchange = :ex GROUP BY p.date ORDER BY p.date DESC LIMIT 1"
-            ),
-            params,
-        ).first()
+        pred = conn.execute(newest_day(exchange)).first()
         last_sessions: list[dt.date | None] = list(
             conn.execute(
                 text("SELECT last_session FROM universe WHERE active AND exchange = :ex"), params
@@ -155,7 +150,7 @@ def market_status(engine: Engine, exchange: str) -> MarketStatus:
         prices=prices,
         features=features,
         predictions=pred[0] if pred else None,
-        predictions_version=str(pred[1]) if pred else None,
+        predictions_version=pred[1] if pred else None,
         recent=tuple(recent),
         champion=str(champ.model_version) if champ else None,
         champion_since=champ.created_at.astimezone(NEW_YORK).date() if champ else None,
