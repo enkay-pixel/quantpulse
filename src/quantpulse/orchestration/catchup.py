@@ -18,6 +18,7 @@ from quantpulse.data.calendar import (
     get_exchange,
     is_post_close,  # noqa: F401
     session_in_progress,
+    trading_days,
 )
 from quantpulse.db import get_engine
 
@@ -255,6 +256,71 @@ def unscored_listings(
             text(_UNSCORED_LISTINGS), {"ex": exchange, "day": day, "late": late}
         ).all()
     return [r.ticker for r in rows]
+
+
+#: How many sessions back the returns among the model's features start: ret_1, ret_5, ret_21 and
+#: mom_63. A listing without a bar on one of those days has no such return, so it can't be scored.
+RETURN_STARTS = (1, 5, 21, 63)
+
+
+def explained_by_gap(
+    listings: Iterable[str], day: dt.date, exchange: str = DEFAULT_EXCHANGE
+) -> list[str]:
+    """Which of these listings lack a bar that one of `day`'s returns starts from, sorted.
+
+    Steps back over the market's sessions: days on its calendar on which at least one active
+    listing has a bar. So a closure the calendar doesn't know explains nothing. Nor does a day
+    before a listing's first bar, since a new listing isn't missing anything. See
+    docs/specs/unscored-after-gap.md.
+    """
+    names = sorted(listings)
+    if not names:
+        return []
+    with get_engine().connect() as conn:
+        traded: list[dt.date] = list(
+            conn.execute(
+                text(
+                    "SELECT DISTINCT p.date FROM prices p "
+                    "JOIN universe u ON u.ticker = p.ticker AND u.exchange = :ex AND u.active "
+                    "WHERE p.date <= :day ORDER BY p.date"
+                ),
+                {"ex": exchange, "day": day},
+            ).scalars()
+        )
+        if not traded:
+            return []
+        calendar = set(trading_days(traded[0], day, exchange))
+        sessions = [d for d in traded if d in calendar]
+        if not sessions or sessions[-1] != day:
+            return []
+        starts = [sessions[-1 - n] for n in RETURN_STARTS if n < len(sessions)]
+        rows = conn.execute(
+            text(
+                "SELECT ticker, min(date) AS first_bar, "
+                "array_agg(date) FILTER (WHERE date = ANY(:starts)) AS present "
+                "FROM prices WHERE ticker = ANY(:names) GROUP BY ticker"
+            ),
+            {"names": names, "starts": starts},
+        ).all()
+    return sorted(
+        r.ticker
+        for r in rows
+        if any(start > r.first_bar and start not in (r.present or ()) for start in starts)
+    )
+
+
+def priced_listings(day: dt.date, exchange: str = DEFAULT_EXCHANGE) -> int:
+    """How many active listings have a bar on `day`."""
+    with get_engine().connect() as conn:
+        count: int = conn.execute(
+            text(
+                "SELECT count(*) FROM prices p "
+                "JOIN universe u ON u.ticker = p.ticker AND u.exchange = :ex AND u.active "
+                "WHERE p.date = :day"
+            ),
+            {"ex": exchange, "day": day},
+        ).scalar_one()
+    return count
 
 
 def rescore_candidate(exchange: str = DEFAULT_EXCHANGE) -> tuple[dt.date, list[str]] | None:

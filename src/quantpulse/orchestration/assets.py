@@ -56,6 +56,8 @@ MAX_PREDICTION_LAG_DAYS = 4
 
 # Listings a market's newest scored session may leave out while its book is still taken as whole.
 # One late name moves a ten-a-side book by at most one position; New York's 2026-10-23 left out 17.
+# A listing that a missing day makes unscorable doesn't count towards it: nothing can repair that
+# night. Those are bounded by the share scored instead, which must reach catchup.MIN_COVERAGE.
 MAX_UNSCORED_LISTINGS = 1
 
 
@@ -354,9 +356,20 @@ def predictions_cover_priced_listings() -> dg.AssetCheckResult:
     York's 2026-10-23 was scored on 33 of its 50 listings, so its book formed on two thirds of
     the market, and nothing reported it (docs/findings/partial-cross-sections.md). The late-bars
     sensor re-scores such a session while it can; this says when one happened, either way.
+
+    A listing without a bar 1, 5, 21 or 63 sessions earlier can't be scored, and there is nothing
+    to repair. Those are listed under `unscored_after_gap` and not counted. So a market fails on
+    either of two things: more than one other listing left out, or fewer than 80% of its priced
+    listings scored, whatever the reason (docs/specs/unscored-after-gap.md).
     """
     from quantpulse.data.universe import active_tickers
-    from quantpulse.orchestration.catchup import newest_scored_session, unscored_listings
+    from quantpulse.orchestration.catchup import (
+        MIN_COVERAGE,
+        explained_by_gap,
+        newest_scored_session,
+        priced_listings,
+        unscored_listings,
+    )
 
     metadata: dict[str, dg.MetadataValue] = {}
     short = []
@@ -366,12 +379,20 @@ def predictions_cover_priced_listings() -> dg.AssetCheckResult:
         day = newest_scored_session(exchange)
         if day is None:
             continue  # no champion yet: predictions_are_current reports that
-        missing = unscored_listings(day, exchange)
-        metadata[f"{exchange}/unscored_listings"] = dg.MetadataValue.int(len(missing))
-        if len(missing) > MAX_UNSCORED_LISTINGS:
-            short.append(
-                f"{exchange} {day}: {len(missing)} listing(s) with a bar not scored: {missing[:8]}"
+        unscored = unscored_listings(day, exchange)
+        after_gap = explained_by_gap(unscored, day, exchange)
+        left_out = [ticker for ticker in unscored if ticker not in after_gap]
+        metadata[f"{exchange}/unscored_listings"] = dg.MetadataValue.int(len(left_out))
+        metadata[f"{exchange}/unscored_after_gap"] = dg.MetadataValue.json(after_gap)
+        priced = priced_listings(day, exchange)
+        scored = priced - len(unscored)
+        thin = priced > 0 and scored / priced < MIN_COVERAGE
+        if len(left_out) > MAX_UNSCORED_LISTINGS or thin:
+            entry = (
+                f"{exchange} {day}: {len(unscored)} listing(s) with a bar not scored "
+                f"({scored} of {priced} scored, {len(after_gap)} after a gap)"
             )
+            short.append(f"{entry}: {', '.join(left_out[:8])}" if left_out else entry)
     return dg.AssetCheckResult(
         passed=not short,
         metadata={**metadata, **({"short": dg.MetadataValue.json(short)} if short else {})},

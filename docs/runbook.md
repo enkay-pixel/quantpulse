@@ -197,8 +197,11 @@ Two sensors keep the pipeline honest without any paid service:
   session was scored, which processing never revisits. It runs `rescore_job`, which holds
   features and predictions and nothing else, so the newest-date re-score fills those names. It
   does so only while the session is still the market's newest and before its book row exists,
-  at most three times a session. The `predictions_cover_priced_listings` check and `quantpulse
-  status` report a session scored without more than one listing that had a bar, either way.
+  at most three times a session. Either way, `quantpulse status` names every listing that had a
+  bar and wasn't scored. The `predictions_cover_priced_listings` check fails when there is more
+  than one, or when fewer than 80% were scored. Its count leaves out the stocks that a missing day
+  1, 5, 21 or 63 sessions earlier made unscorable, and lists them under `unscored_after_gap`: there
+  is nothing to repair for those ([spec](specs/unscored-after-gap.md)).
 
 Check both from the Dagster UI (Automation → Sensors) or `GET /alerts`.
 
