@@ -147,7 +147,7 @@ def test_p1_feature_set_is_todays() -> None:
     """P1: "`FEATURE_COLUMNS`, `FEATURE_VERSION`, ... and `feature_columns_for` return what they
     return today for every market." Today's values are written out here."""
     features()  # the study's modules are loaded, so a change they make at import shows here
-    assert FEATURE_VERSION == "v1"
+    assert FEATURE_VERSION == "v2"  # since docs/specs/trading-calendar.md, P16
     assert list(FEATURE_COLUMNS) == TODAYS_COLUMNS
     for code in EXCHANGES:
         assert feature_columns_for(code) == TODAYS_COLUMNS, code

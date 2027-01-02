@@ -291,18 +291,23 @@ def predictions_are_current() -> dg.AssetCheckResult:
     and the check passes while the live track record is quietly a day short. So gaps are
     counted too — any feature date inside the scoring window with
     no predictions at all.
+
+    Only features of the current version count. A market with predictions and none of those is
+    stale too: nothing can be scored there until its features are computed again.
     """
     import pandas as pd
 
     from quantpulse.data.universe import active_tickers
+    from quantpulse.features.engineering import FEATURE_VERSION
     from quantpulse.ml.pipeline import SCORING_LOOKBACK_DAYS
 
     rows = pd.read_sql(
         "SELECT u.exchange, max(p.date) AS latest_prediction, "
         "(SELECT max(f.date) FROM features f JOIN universe fu ON fu.ticker = f.ticker "
-        " AND fu.exchange = u.exchange) AS latest_feature "
+        " AND fu.exchange = u.exchange WHERE f.feature_version = %(version)s) AS latest_feature "
         "FROM predictions p JOIN universe u ON u.ticker = p.ticker GROUP BY u.exchange",
         get_engine(),
+        params={"version": FEATURE_VERSION},
     )
     # Shadow rows never decide, so `run_type` is belt and braces here.
     ever_promoted = set(
@@ -326,6 +331,12 @@ def predictions_are_current() -> dg.AssetCheckResult:
                 awaiting.append(exchange)
             continue
         row = rows[rows["exchange"] == exchange].iloc[0]
+        if pd.isna(row["latest_feature"]):
+            stale.append(
+                f"{exchange}: predictions to {row['latest_prediction']} but no stored "
+                f"{FEATURE_VERSION} features"
+            )
+            continue
         lag = (row["latest_feature"] - row["latest_prediction"]).days
         metadata[f"{exchange}/lag_days"] = dg.MetadataValue.int(int(lag))
         if lag > MAX_PREDICTION_LAG_DAYS:
@@ -382,6 +393,7 @@ def _unscored_dates(exchange: str, latest_feature: dt.date, lookback: int) -> li
     """Feature dates in the scoring window that have no predictions at all."""
     from sqlalchemy import text
 
+    from quantpulse.features.engineering import FEATURE_VERSION
     from quantpulse.ml.pipeline import dates_with_predictions
 
     window_start = latest_feature - dt.timedelta(days=lookback)
@@ -392,9 +404,9 @@ def _unscored_dates(exchange: str, latest_feature: dt.date, lookback: int) -> li
                 text(
                     "SELECT DISTINCT f.date FROM features f "
                     "JOIN universe u ON u.ticker = f.ticker AND u.exchange = :ex "
-                    "WHERE f.date >= :since"
+                    "WHERE f.date >= :since AND f.feature_version = :version"
                 ),
-                {"ex": exchange, "since": window_start},
+                {"ex": exchange, "since": window_start, "version": FEATURE_VERSION},
             ).all()
         }
     scored = dates_with_predictions(get_engine(), exchange, window_start)
