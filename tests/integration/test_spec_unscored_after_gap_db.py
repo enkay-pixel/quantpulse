@@ -679,6 +679,21 @@ def test_p3_a_checked_session_off_the_calendar_explains_nothing(db: Engine) -> N
     assert not report.passed
 
 
+def test_p3_a_market_without_a_single_session_explains_nothing(db: Engine) -> None:
+    """Terms: "If it is not one of these dates, no gap explains anything." Here there are no such
+    dates at all: every bar the market has is on one Saturday, for which it was scored. Two of its
+    20 listings were left out, and the check fails with an entry that names them."""
+    market = [listing(i, scored=i > 1, on=SATURDAY) for i in range(20)]
+    store(db, {"XNYS": [replace(x, bars=frozenset({SATURDAY})) for x in market]})
+    report = check()
+    assert report.after_gap() == []
+    assert report.count() == 2
+    assert not report.passed
+    (entry,) = report.entries()
+    start = "XNYS 2026-12-26: 2 listing(s) with a bar not scored"
+    assert_entry(entry, start, "18 of 20", after_gap=0, names=["NYS00", "NYS01"])
+
+
 def test_p3_a_missing_bar_that_arrives_explains_nothing_any_more(db: Engine) -> None:
     """E10: "In E1 the seven bars are stored later, and the check runs again before the stocks are
     scored. They are no longer explained, so the count is 7 and the check fails.\""""
